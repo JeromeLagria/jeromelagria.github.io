@@ -1,5 +1,7 @@
-const words = [" Creative Strategist.", " Graphic Designer.", " Video Editor.", " AI Ad Specialist."];
+const words = ["Creative Strategist.", "Video Editor.", "Graphic Designer", "AI Ad Specialist."];
 const typed = document.getElementById("typed");
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+let timer;
 let wordIndex = 0;
 let charIndex = 0;
 
@@ -11,9 +13,9 @@ function type() {
     if (charIndex < words[wordIndex].length) {
         typed.textContent += words[wordIndex][charIndex];
         charIndex++;
-        setTimeout(type, 100);
+        timer = setTimeout(type, 100);
     } else {
-        setTimeout(erase, 1500);
+        timer = setTimeout(erase, 1500);
     }
 }
 
@@ -21,11 +23,23 @@ function erase() {
     if (charIndex > 0) {
         typed.textContent = words[wordIndex].substring(0, charIndex - 1);
         charIndex--;
-        setTimeout(erase, 50);
+        timer = setTimeout(erase, 50);
     } else {
         wordIndex = (wordIndex + 1) % words.length;
-        setTimeout(type, 500);
+        timer = setTimeout(type, 500);
     }
 }
 
-document.addEventListener("DOMContentLoaded", type);
+function syncTitle() {
+    clearTimeout(timer);
+    wordIndex = 0;
+    charIndex = 0;
+    typed.previousSibling.textContent = "I'm a ";
+    typed.textContent = motion.matches ? words[0] : "";
+    if (!motion.matches) type();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    motion.addEventListener("change", syncTitle);
+    syncTitle();
+}, { once: true });

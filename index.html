@@ -4,19 +4,179 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script>
-        if (location.hash.split('?')[0] === '#myworks') {
-            const type = performance.getEntriesByType('navigation')[0]?.type;
-            document.documentElement.dataset.worksEntry = type === 'reload' || type === 'back_forward' ? 'restore' : 'anchor';
+        const navigationType = performance.getEntriesByType('navigation')[0]?.type;
+        const restoringView = navigationType === 'reload' || navigationType === 'back_forward';
+        if (location.hash && location.hash !== '#home') document.documentElement.classList.add('fragment-entry');
+        // An exact fragment can win over the browser's saved offset during reload.
+        // Consume only the departing document's checkpoint for this history entry.
+        (() => {
+            if (navigationType !== 'reload') return;
+            let mark = history.state?.readingPosition;
+            const key = readingStorageKey();
+            if (key) {
+                try {
+                    const latest = sessionStorage.getItem(key);
+                    sessionStorage.removeItem(key);
+                    if (latest) mark = JSON.parse(latest);
+                } catch { /* The settled history checkpoint also works without storage. */ }
+            }
+            if (!mark || mark.hash !== location.hash) return;
+            const pending = new AbortController();
+            // Let native fragment placement use the target's previous viewport position
+            // on this reload, including while external resources are still loading.
+            if (Number.isFinite(mark.fragmentTop)) {
+                const style = document.createElement('style');
+                style.id = 'reading-clearance';
+                const target = CSS.escape(location.hash.slice(1));
+                style.textContent = '#' + target + ':target { scroll-margin-top: calc(' +
+                    mark.fragmentTop + 'px / var(--page-scale)) !important; }';
+                // While the gallery script loads, sections below it need the same
+                // rows they had when this entry was left. Release at enhancement.
+                if (innerWidth === mark.width && innerHeight === mark.height && Number.isFinite(mark.galleryHeight)) {
+                    style.textContent += 'html[data-works-entry="reload"] #myworks:not(.gallery-live) { min-height: ' +
+                        mark.galleryHeight + 'px; }';
+                }
+                document.head.append(style);
+            }
+            for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'hashchange', 'popstate']) {
+                window.addEventListener(event, () => pending.abort(), { passive: true, signal: pending.signal });
+            }
+            // Firefox continues tracking :target after pageshow. Reset its clearance
+            // when navigating again, so merely finishing load cannot move the reader.
+            window.addEventListener('popstate', clearReadingClearance, { once: true });
+            window.addEventListener('hashchange', clearReadingClearance, { once: true });
+            window.addEventListener('pageshow', async event => {
+                await document.fonts.ready;
+                if (event.persisted || pending.signal.aborted || location.hash !== mark.hash) return;
+                pending.abort();
+                const section = document.getElementById(mark.section);
+                if (!section) return;
+                const item = section.offsetHeight !== mark.sectionHeight &&
+                    section.querySelectorAll(readingItems)[mark.index];
+                const node = item && item.getClientRects().length ? item : section;
+                const offset = node === section ? mark.sectionOffset : mark.itemOffset;
+                const delta = readingTop(node) - document.querySelector('nav').getBoundingClientRect().bottom - offset;
+                if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' });
+            }, { once: true, signal: pending.signal });
+        })();
+        function clearReadingClearance() {
+            document.getElementById('reading-clearance')?.remove();
+        }
+        function readingStorageKey() {
+            const key = window.navigation?.currentEntry?.key;
+            return key && 'portfolio.reload.' + key;
+        }
+        const readingItems = '.video-slot, .work-item, .process-step, .tools-category, .expertise-slot, .results-slot';
+        function readingTop(node) {
+            // Project cards animate on their own box. Measure their stationary grid position.
+            if (!node.matches('.work-item')) return node.getBoundingClientRect().top;
+            const parent = node.offsetParent;
+            const scale = parseFloat(getComputedStyle(document.body).zoom) || 1;
+            return parent.getBoundingClientRect().top + (parent.clientTop + node.offsetTop) * scale;
+        }
+        function currentReadingPosition() {
+            // Category deep links and unfragmented entries already restore natively.
+            const fragment = document.getElementById(location.hash.slice(1));
+            if (!fragment || !document.querySelector('nav')) return;
+            const navBottom = document.querySelector('nav').getBoundingClientRect().bottom;
+            const sections = [...document.querySelectorAll('body > section')];
+            const section = sections.filter(node => node.getBoundingClientRect().top <= navBottom).at(-1) || sections[0];
+            if (!section) return;
+            const items = [...section.querySelectorAll(readingItems)];
+            const index = items.findIndex(node => {
+                if (!node.offsetHeight) return false;
+                const top = readingTop(node);
+                return top <= navBottom && top + node.getBoundingClientRect().height > navBottom;
+            });
+            return {
+                hash: location.hash, fragmentTop: fragment.getBoundingClientRect().top,
+                width: innerWidth, height: innerHeight, galleryHeight: document.getElementById('myworks')?.offsetHeight,
+                section: section.id, sectionHeight: section.offsetHeight, index,
+                sectionOffset: section.getBoundingClientRect().top - navBottom,
+                itemOffset: index < 0 ? null : readingTop(items[index]) - navBottom
+            };
+        }
+        document.addEventListener('scrollend', () => {
+            const readingPosition = currentReadingPosition();
+            if (readingPosition) history.replaceState({ ...history.state, readingPosition }, '');
+        });
+        window.navigation?.addEventListener('navigate', event => {
+            // A reload can begin before scrollend. Never navigate with replaceState
+            // inside this event; capture the last position for this entry once.
+            if (event.navigationType !== 'reload') return;
+            const key = readingStorageKey();
+            const mark = currentReadingPosition();
+            if (key && mark) {
+                try { sessionStorage.setItem(key, JSON.stringify(mark)); } catch { /* Storage unavailable. */ }
+            }
+        });
+        if (restoringView) {
+            const root = document.documentElement;
+            root.classList.add('restoring-view');
+            window.addEventListener('pageshow', async () => {
+                await document.fonts.ready;
+                requestAnimationFrame(() => root.classList.remove('restoring-view'));
+            }, { once: true });
+        }
+        if (window.IntersectionObserver && window.ResizeObserver &&
+            !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            document.documentElement.setAttribute('data-reveal-results', '');
+        }
+        if (window.IntersectionObserver && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            document.documentElement.setAttribute('data-reveal-expertise', '');
+            document.documentElement.setAttribute('data-draw-contact-underline', '');
+        }
+        if (navigationType === 'reload') {
+            document.documentElement.dataset.worksEntry = 'reload';
+        } else if (location.hash.split('?')[0] === '#myworks') {
+            document.documentElement.dataset.worksEntry = restoringView ? 'restore' : 'anchor';
         }
     </script>
     <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.1/css/all.min.css">
-    <link rel="stylesheet" href="https://unpkg.com/aos@next/dist/aos.css" />
+    <link rel="canonical" href="https://jeromelagria.github.io/">
+    <meta property="og:title" content="Jerome Lagria | Creative Strategist &amp; AI Ad Specialist">
+    <meta property="og:description" content="Creative strategy, video editing, graphic design and AI ad production for e-commerce brands and service-based businesses.">
+    <meta property="og:image" content="https://jeromelagria.github.io/img/social-preview.jpg">
+    <meta property="og:image:alt" content="Jerome Lagria’s framed, signed portrait beside “Hey I'm Jerome” and his roles: Creative Strategist, Video Editor &amp; Graphic Designer, and AI Ad Specialist.">
+    <meta property="og:url" content="https://jeromelagria.github.io/">
+    <meta property="og:type" content="website">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Jerome Lagria | Creative Strategist &amp; AI Ad Specialist">
+    <meta name="twitter:description" content="Creative strategy, video editing, graphic design and AI ad production for e-commerce brands and service-based businesses.">
+    <meta name="twitter:image" content="https://jeromelagria.github.io/img/social-preview.jpg">
+    <meta name="twitter:image:alt" content="Jerome Lagria’s framed, signed portrait beside “Hey I'm Jerome” and his roles: Creative Strategist, Video Editor &amp; Graphic Designer, and AI Ad Specialist.">
+    <link rel="stylesheet" href="vendor/poppins-v24/poppins.css">
+    <link rel="stylesheet" href="vendor/fontawesome-free-7.0.1/css/all.min.css">
+    <link rel="stylesheet" id="aos-styles" href="vendor/aos-3.0.0-beta.6/aos.css" />
     <link rel="stylesheet" href="style.css">
     <title>Jerome Lagria | Creative Strategist &amp; AI Ad Specialist</title>
     <meta name="description" content="Jerome Lagria offers creative strategy, graphic design, video editing, and AI advertising content for e-commerce brands and service-based businesses.">
 </head>
 <body>
+    <script src="vendor/aos-3.0.0-beta.6/aos.js"></script>
+    <script>
+        // Opt into the entrance styles before rendering any animated content.
+        if (window.AOS && document.getElementById('aos-styles').sheet) {
+            const aosScriptURL = document.currentScript.previousElementSibling.src;
+            // AOS also measures on load and resize, after init() has returned.
+            window.addEventListener('error', event => {
+                if (event.filename === aosScriptURL) document.body.classList.remove('aos-live');
+            });
+            try {
+                AOS.init({ offset: 200, once: true, duration: 1000, disableMutationObserver: true });
+                document.body.classList.add('aos-live');
+                // The gallery has inserted its previews by DOMContentLoaded.
+                document.addEventListener('DOMContentLoaded', () => {
+                    if (document.body.classList.contains('aos-live')) AOS.refreshHard();
+                }, { once: true });
+            } catch (error) {
+                console.warn('Entrance animation initialization failed.', error);
+            }
+        }
+    </script>
     <nav>
         <div class="nav-container">
             <div class="logo" data-aos="fade-up" data-aos-duration="1000">
@@ -24,89 +184,145 @@
             </div>
             <div class="links">
                 <div class="link" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="100"><a href="#home">Home</a></div>
-                <div class="link" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="200"><a href="#about">About Me</a></div>
-                <div class="link" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="300"><a href="#myworks">My Works</a></div>
-                <div class="link" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="400"><a href="#skills">Skills</a></div>
-                <div class="link" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="500"><a href="#services">Services</a></div>
-                <div class="link contact-btn" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="600"><a href="#contact-me">Contact Me</a></div>
+                <div class="link" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="200"><a href="#myworks">My Works</a></div>
+                <div class="link" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="300"><a href="#process">Process</a></div>
+                <div class="link" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="400"><a href="#services">Expertise</a></div>
+                <div class="link" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="450"><a href="#tools">Tools</a></div>
+                <div class="link" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="500"><a href="#about">About Me</a></div>
+                <div class="link contact-btn" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="550"><a href="#contact-me">Contact Me</a></div>
             </div>
-        <button type="button" class="fa-solid fa-bars hamburg" aria-label="Open navigation" aria-controls="mobile-nav" aria-expanded="false"></button>
+        <button type="button" class="hamburg" aria-label="Open navigation" aria-controls="mobile-nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 5h20M2 12h20M2 19h20"/></svg></button>
         </div>
         <div class="dropdown" id="mobile-nav" inert>
             <div class="social-links">
                 <a href="#home"><span>Home</span></a>
-                <a href="#about"><span>About Me</span></a>
                 <a href="#myworks"><span>My Works</span></a>
-                <a href="#skills"><span>Skills</span></a>
-                <a href="#services"><span>Services</span></a>
+                <a href="#process"><span>Process</span></a>
+                <a href="#services"><span>Expertise</span></a>
+                <a href="#tools"><span>Tools</span></a>
+                <a href="#about"><span>About Me</span></a>
                 <a href="#contact-me"><span>Contact Me</span></a>
-                <button type="button" class="fa-solid fa-xmark cancel" aria-label="Close navigation"></button>
+                <button type="button" class="cancel" aria-label="Close navigation"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
             </div>
         </div>
     </nav>
+    <script>
+    (() => {
+        const nav = document.querySelector('nav');
+        const menu = nav.querySelector('.dropdown');
+        const toggle = nav.querySelector('.hamburg');
+        function setMenuOpen(open) {
+            menu.inert = !open;
+            toggle.setAttribute('aria-expanded', String(open));
+            const current = menu.querySelector('[aria-current]') || menu.querySelector('a');
+            (open ? current : toggle).focus({ preventScroll: true });
+        }
+        toggle.addEventListener('click', () => setMenuOpen(true));
+        menu.querySelector('.cancel').addEventListener('click', () => setMenuOpen(false));
+        menu.addEventListener('click', event => {
+            if (event.target.closest('a')) setMenuOpen(false);
+        });
+        menu.addEventListener('keydown', event => {
+            if (event.key === 'Escape') setMenuOpen(false);
+        });
+        nav.classList.add('menu-live');
+    })();
+    </script>
         <section id="home">
             <div class="main-container">
                 <div class="image" data-aos="fade-up" data-aos-duration="1000">
-                    <img src="image.png" alt="">
+                    <img src="image.webp" width="1735" height="1735" alt="">
                 </div>
                 <div class="content">
                     <h1 data-aos="fade-left" data-aos-duration="1000" data-aos-delay="800">Hey I'm Jerome <span></span></h1>
-                    <div class="Typewriter" data-aos="fade-right" data-aos-duration="1000" data-aos-delay="900">I'm a <span id="typed"></span></div>
+                    <div class="Typewriter" data-aos="fade-right" data-aos-duration="1000" data-aos-delay="900">I'm a <span id="typed">Creative Strategist.</span></div>
                     <div data-aos="fade-left" data-aos-duration="1000" data-aos-delay="1000">
                       <p>
                         I work with e-commerce brands and service-based businesses to develop creative strategies and produce advertising content. My experience covers both sides of the creative process, from researching and developing ad concepts to producing static designs and short-form videos. I also specialize in AI ad production, creating everything from UGC-style content and product demos to AI Viral Reels. My goal is simple: to create ads and strategies that help brands increase sales and scale.
                       </p>
                     </div>
                     <div class="social-links" data-aos="flip-down" data-aos-duration="1000" data-aos-delay="1200">
-                        <a href="https://www.linkedin.com/in/jerome-lagria/" target="_blank"><i class="fa-brands fa-linkedin"></i></a>
-                        <a href="https://www.facebook.com/jerome.lagria" target="_blank"><i class="fa-brands fa-facebook"></i></a>
+                        <a href="https://www.linkedin.com/in/jerome-lagria/" target="_blank" rel="noopener" aria-label="Jerome Lagria on LinkedIn"><i aria-hidden="true" class="fa-brands fa-linkedin"></i></a>
+                        <a href="https://www.facebook.com/profile.php?id=61578779265875" target="_blank" rel="noopener" aria-label="Jerome Lagria on Facebook"><i aria-hidden="true" class="fa-brands fa-facebook"></i></a>
                         </div>
                         <div class="btn-container" data-aos="zoom-out-left" data-aos-duration="1000" data-aos-delay="1300" style="display: flex; gap: 15px;">
-                            <button onclick="window.open('https://drive.google.com/file/d/1Qal-1mlANHbHpehJioEHFSyxoSFrzDKW/view?usp=sharing', '_blank')">
-                            View My CV
-                            </button>
-                            <button onclick="document.getElementById('myworks').scrollIntoView({ behavior: 'smooth' })">
-                            View My Works
-                            </button>
+                            <a class="home-cta" href="https://drive.google.com/file/d/1Z4XhBP9GotksUDu4nKcqSwzfi2P6R3Am/view?usp=sharing" target="_blank" rel="noopener">View My CV</a>
+                            <a class="home-cta" href="#myworks">View My Works</a>
                         </div>
                     </div>
                 </div>
-            </div>
         </section>
-        <!-- ABOUT ME SECTION -->
-        <section id="about" class="about-section">
-          <div class="about-container" data-aos="fade-up" data-aos-duration="1200" data-aos-delay="100">
-            <!-- Left: Image -->
-            <div class="about-image">
-              <img src="image1.png" alt="Jerome Lagria" />
+        <section id="results-impact" aria-label="Results &amp; Impact">
+          <div class="results-panels">
+            <div class="results-slot">
+              <div class="results-clients">
+                <p class="results-metric"><span>5+</span> Clients Worked With</p>
+                <p class="results-context">Across multiple industries</p>
+              </div>
             </div>
-    <div class="about-text">
-  <!-- Arrow icon above text -->
+            <div class="results-slot">
+              <div class="results-impact">
+                <p class="results-eyebrow">PROFESSIONAL IMPACT</p>
+                <h2>Beyond creative execution.</h2>
+                <ul class="results-statements" role="list">
+                  <li><i class="fa-solid fa-arrow-trend-up" aria-hidden="true"></i>Contributed to high-performing ad campaigns.</li>
+                  <li><i class="fa-solid fa-chart-column" aria-hidden="true"></i>Supported sales growth and campaign scaling.</li>
+                  <li><i class="fa-solid fa-layer-group" aria-hidden="true"></i>Developed new ad variations based on proven creative concepts.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+        <script>
+        function observeResults() {
+            if (!document.documentElement.hasAttribute('data-reveal-results')) return;
+            const nav = document.querySelector('nav');
+            for (const slot of document.querySelectorAll('.results-slot')) {
+                let visibility;
+                const sizes = new ResizeObserver(observePanel);
 
-    <!-- Right: Text -->
-    <div class="about-heading">
-      <h2>About Me</h2>
-      <p>
-        I graduated with a Bachelor's degree in Information Technology, major in Database, and have always been drawn to the creative side of technology. My experience in web design and UI/UX helped me build a strong foundation in visual design.
-      </p>
-      <p>
-        Working with different e-commerce brands gave me experience with a variety of products and advertising approaches. Over time, I became more involved in the research and planning behind ad creatives while continuing to develop my skills in graphic design and video editing.
-      </p>
-      <p>
-        With AI becoming a bigger part of the advertising industry, I've adapted to these changes and incorporated AI into my creative work. Over time, AI ad production has become one of my main specializations, helping me speed up the production process and create content that keeps up with evolving advertising trends.
-      </p>
-      <p>
-        <strong>Always within reach, always ready. Try me and see results!</strong>
-      </p>
-    </div>
-   </div>
- </section>
+                function observePanel() {
+                    visibility?.disconnect();
+                    const navBottom = nav.getBoundingClientRect().bottom;
+                    const usableHeight = Math.max(1, document.documentElement.clientHeight - navBottom);
+                    const panelHeight = slot.getBoundingClientRect().height;
+                    const threshold = 0.22 * Math.min(1, usableHeight / panelHeight);
+                    visibility = new IntersectionObserver((entries, observer) => {
+                        const entry = entries[entries.length - 1];
+                        if (observer !== visibility || !entry.isIntersecting || entry.intersectionRatio < threshold) return;
+                        slot.classList.add('is-revealed');
+                        observer.disconnect();
+                        sizes.disconnect();
+                        window.removeEventListener('resize', observePanel);
+                    }, { rootMargin: `-${navBottom}px 0px 0px`, threshold });
+                    visibility.observe(slot);
+                }
+
+                sizes.observe(nav);
+                sizes.observe(slot);
+                window.addEventListener('resize', observePanel);
+            }
+        }
+        if (restoringView) {
+            window.addEventListener('pageshow', async () => {
+                await document.fonts.ready;
+                requestAnimationFrame(observeResults);
+            }, { once: true });
+        } else {
+            observeResults();
+        }
+        </script>
 <section id="myworks" class="works-section">
   <div class="container">
     <div class="works-heading" data-aos="fade-up">
       <h2>My Works</h2>
       <p>A selection of my advertising creatives and design work.</p>
     </div>
+    <ul class="works-fallback" aria-label="Selected work samples">
+      <li><a href="1_UGC_Podcast.mp4">UGC podcast ad (video)</a></li>
+      <li><a href="img/Graphic1.webp">Work Shoe Benefits Ad</a></li>
+      <li><a href="img/port1.png">Mistaoud Revamp Web</a></li>
+    </ul>
     <div class="works-filter" role="group" aria-label="Work categories"
          data-aos="fade-up">
       <button type="button" class="filter-btn" data-filter="video" aria-pressed="true" aria-controls="video-ads">
@@ -159,8 +375,7 @@
     <img loading="lazy" src="img/Graphic1.webp" alt="Black work shoe on an orange and black ad with protection and comfort feature callouts">
     <div class="work-info">
       <h3>Work Shoe Benefits Ad</h3>
-      <a href="https://www.canva.com/design/DAG7CkrsqdQ/WK7u6v1fg_okPL1kT5XYnw/edit?utm_content=DAG7CkrsqdQ&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Work Shoe Benefits Ad" href="https://www.canva.com/design/DAG7CkrsqdQ/WK7u6v1fg_okPL1kT5XYnw/edit?utm_content=DAG7CkrsqdQ&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -169,8 +384,7 @@
     <img loading="lazy" src="img/Graphic2.webp" alt="Black work shoes with a back-in-stock headline and discounted price">
     <div class="work-info">
       <h3>Work Shoe Restock Promotion</h3>
-      <a href="https://www.canva.com/design/DAG7Co3uMPk/JhMhXrMtGaXBGOlr5lDpcg/edit?utm_content=DAG7Co3uMPk&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Work Shoe Restock Promotion" href="https://www.canva.com/design/DAG7Co3uMPk/JhMhXrMtGaXBGOlr5lDpcg/edit?utm_content=DAG7Co3uMPk&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -179,8 +393,7 @@
     <img loading="lazy" src="img/Graphic3.webp" alt="Cutaway work shoe sole above nails and sharp debris with protective layer callouts">
     <div class="work-info">
       <h3>Sole Protection Features Ad</h3>
-      <a href="https://www.canva.com/design/DAG7CvyXIIo/gFi-O8b1xMXrdT7pasMcAA/edit?utm_content=DAG7CvyXIIo&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Sole Protection Features Ad" href="https://www.canva.com/design/DAG7CvyXIIo/gFi-O8b1xMXrdT7pasMcAA/edit?utm_content=DAG7CvyXIIo&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -189,8 +402,7 @@
     <img loading="lazy" src="img/Graphic4.webp" alt="Black work shoes with a sale-ending headline and countdown display">
     <div class="work-info">
       <h3>Last-Chance Footwear Sale</h3>
-      <a href="https://www.canva.com/design/DAG7CsgPeBg/eG1OJUQtT-RMuM0BluP4xQ/edit?utm_content=DAG7CsgPeBg&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Last-Chance Footwear Sale" href="https://www.canva.com/design/DAG7CsgPeBg/eG1OJUQtT-RMuM0BluP4xQ/edit?utm_content=DAG7CsgPeBg&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -199,8 +411,7 @@
     <img loading="lazy" src="img/Graphic5.webp" alt="Traditional work boot beside a modern work shoe with comfort and protection callouts">
     <div class="work-info">
       <h3>Work Shoe Upgrade Ad</h3>
-      <a href="https://canva.link/vx3xtrya3g8scaw" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Work Shoe Upgrade Ad" href="https://canva.link/vx3xtrya3g8scaw" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -209,8 +420,7 @@
     <img loading="lazy" src="img/Graphic6.webp" alt="Beige mesh work shoe with lightweight and breathable feature callouts and a summer offer">
     <div class="work-info">
       <h3>Summer Work Shoe Promotion</h3>
-      <a href="https://canva.link/83m6wkcin3xfomn" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Summer Work Shoe Promotion" href="https://canva.link/83m6wkcin3xfomn" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -219,8 +429,7 @@
     <img loading="lazy" src="img/Graphic7.webp" alt="Hand holding a wellness supplement jar outdoors with a promotional offer">
     <div class="work-info">
       <h3>Wellness Lifestyle Ad</h3>
-      <a href="https://canva.link/yzkkn1llzfkvuq6" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Wellness Lifestyle Ad" href="https://canva.link/yzkkn1llzfkvuq6" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div> 
   </div>
@@ -229,8 +438,7 @@
     <img loading="lazy" src="img/Graphic8.webp" alt="Wellness supplement jar beside an iced drink and fruit with product benefit callouts">
     <div class="work-info">
       <h3>Wellness Product Benefits Ad</h3>
-      <a href="https://canva.link/bfouhdrjb9st14r" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Wellness Product Benefits Ad" href="https://canva.link/bfouhdrjb9st14r" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -239,8 +447,7 @@
     <img loading="lazy" src="img/Graphic9.webp" alt="Two wellness supplement jars with a buy-one-get-one offer and free gifts promotion">
     <div class="work-info">
       <h3>Wellness Bundle Promotion</h3>
-      <a href="https://www.canva.com/design/DAG7ClyZ9D0/sfVFqjUi4DLvQsV4KW7nDQ/edit?utm_content=DAG7ClyZ9D0&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Wellness Bundle Promotion" href="https://www.canva.com/design/DAG7ClyZ9D0/sfVFqjUi4DLvQsV4KW7nDQ/edit?utm_content=DAG7ClyZ9D0&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -249,8 +456,7 @@
     <img loading="lazy" src="img/Graphic10.webp" alt="Car-inspired pendant necklaces on a dark background with product value callouts">
     <div class="work-info">
       <h3>Automotive Jewelry Value Ad</h3>
-      <a href="https://canva.link/0yl4tv3v2f6u8iq" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Automotive Jewelry Value Ad" href="https://canva.link/0yl4tv3v2f6u8iq" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -259,8 +465,7 @@
     <img loading="lazy" src="img/Graphic11.webp" alt="Gold and silver car-inspired pendants above a myth-versus-fact comparison">
     <div class="work-info">
       <h3>Jewelry Myth vs. Fact Ad</h3>
-      <a href="https://canva.link/gbjl1135bcs37c6" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Jewelry Myth vs. Fact Ad" href="https://canva.link/gbjl1135bcs37c6" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -269,8 +474,7 @@
     <img loading="lazy" src="img/Graphic12.webp" alt="Side-by-side brown and silver chains with anti-rust, sweat-resistant, and waterproof callouts">
     <div class="work-info">
       <h3>Jewelry Durability Comparison</h3>
-      <a href="https://canva.link/riinyy2op5unve5" target="_blank" rel="noopener">
-      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+      <a aria-label="Open Jewelry Durability Comparison" href="https://canva.link/riinyy2op5unve5" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
@@ -280,8 +484,7 @@
         <img loading="lazy" src="img/port1.png" alt="Mistaoud product landing page with an incense burner and product feature callouts">
         <div class="work-info">
           <h3>Mistaoud Revamp Web</h3>
-          <a href="https://www.figma.com/design/58CFzqnvOYZOTrY00JihgD/Mistaoud-Revamp-Website---Jerome-Lagria?node-id=0-1&t=bOB8pRsSvXznNk8V-1" target="_blank">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          <a aria-label="Open Mistaoud Revamp Web" href="https://www.figma.com/design/58CFzqnvOYZOTrY00JihgD/Mistaoud-Revamp-Website---Jerome-Lagria?node-id=0-1&t=bOB8pRsSvXznNk8V-1" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
           </a>
         </div>
       </div>
@@ -291,8 +494,7 @@
         <img loading="lazy" src="img/port2.png" alt="Metadvanced marketing website with service navigation and a client logo section">
         <div class="work-info">
           <h3>Metadvanced Webapp Revamp</h3>
-          <a href="https://www.figma.com/design/od5SeUEKmV3Ap03UnawiI0/METADVANCED?node-id=0-1&p=f&t=SYLrmEkwVmFS7lhk-0" target="_blank">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          <a aria-label="Open Metadvanced Webapp Revamp" href="https://www.figma.com/design/od5SeUEKmV3Ap03UnawiI0/METADVANCED?node-id=0-1&p=f&t=SYLrmEkwVmFS7lhk-0" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
           </a>
         </div>
       </div>
@@ -302,8 +504,7 @@
         <img loading="lazy" src="img/port3.png" alt="Advanced Virtual Staff landing page for cleaning business support with service imagery">
         <div class="work-info">
           <h3>Advanced Virtual Staff UI UX Design</h3>
-        <a href="https://www.figma.com/design/hEDi0psguATAmsHwy7rLHV/Virtual-Assistants-for-Cleaning-Services?node-id=0-1&p=f&t=bU18LdIIwuDvLPdE-0" target="_blank">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+        <a aria-label="Open Advanced Virtual Staff UI UX Design" href="https://www.figma.com/design/hEDi0psguATAmsHwy7rLHV/Virtual-Assistants-for-Cleaning-Services?node-id=0-1&p=f&t=bU18LdIIwuDvLPdE-0" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
           </a>
         </div>
       </div>
@@ -313,8 +514,7 @@
         <img loading="lazy" src="img/port4.png" alt="Green Cleaner Services website with a carpet cleaning hero image and booking offer">
         <div class="work-info">
           <h3>Green Cleaner Services UI UX Design</h3>
-        <a href="https://www.figma.com/design/b9x2EfqQa0gLyDsIpCisk4/Untitled?node-id=0-1&p=f&t=RTjANRXq9BSqnSS9-0" target="_blank">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+        <a aria-label="Open Green Cleaner Services UI UX Design" href="https://www.figma.com/design/b9x2EfqQa0gLyDsIpCisk4/Untitled?node-id=0-1&p=f&t=RTjANRXq9BSqnSS9-0" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
           </a>
         </div>
       </div>
@@ -325,8 +525,7 @@
         <img loading="lazy" src="img/port5.png" alt="CommunITask mentorship interface with a search bar and steps for finding a mentor">
         <div class="work-info">
           <h3>CommunItask Full UI UX Design</h3>
-        <a href="https://www.figma.com/design/FBeP1u9djScGOytN48S3Yl/CommunITask?node-id=1-8475&p=f&t=ZzgHeQnC8feqcsj5-0" target="_blank">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+        <a aria-label="Open CommunItask Full UI UX Design" href="https://www.figma.com/design/FBeP1u9djScGOytN48S3Yl/CommunITask?node-id=1-8475&p=f&t=ZzgHeQnC8feqcsj5-0" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
           </a>
         </div>
       </div>
@@ -337,8 +536,7 @@
         <img loading="lazy" src="img/port6.png" alt="WebsiteManagers.ca homepage with a blue hero section and website management services">
         <div class="work-info">
           <h3>UI UX Designer of Websitemanagers.ca</h3>
-          <a href="https://www.canva.com/design/DAG3ziwZ-kQ/U0nvbD-k0YtwkF2UKzU7Mg/edit?utm_content=DAG3ziwZ-kQ&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+          <a aria-label="Open UI UX Designer of Websitemanagers.ca" href="https://www.canva.com/design/DAG3ziwZ-kQ/U0nvbD-k0YtwkF2UKzU7Mg/edit?utm_content=DAG3ziwZ-kQ&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
           </a>
         </div>
       </div>
@@ -348,8 +546,7 @@
     <img loading="lazy" src="img/port7.png" alt="Heating and air conditioning service website with a technician photo and booking options">
     <div class="work-info">
       <h3>UI UX Co-designer of 24hvacservices</h3>
-    <a href="https://24hvacservices.com/" target="_blank">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+    <a aria-label="Open UI UX Co-designer of 24hvacservices" href="https://24hvacservices.com/" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
           </a>
         </div>
       </div>
@@ -358,8 +555,7 @@
     <img loading="lazy" src="img/port8.png" alt="Metadvanced Facebook cover promoting marketing services with social platform icons">
     <div class="work-info">
       <h3>Metadvanced Facebook Cover</h3>
-    <a href="https://www.canva.com/design/DAG18-9rzEI/oZRRdEoxBo4dgrSqV6vBHQ/edit?utm_content=DAG18-9rzEI&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+    <a aria-label="Open Metadvanced Facebook Cover" href="https://www.canva.com/design/DAG18-9rzEI/oZRRdEoxBo4dgrSqV6vBHQ/edit?utm_content=DAG18-9rzEI&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
           </a>
         </div>
       </div>
@@ -368,8 +564,7 @@
     <img loading="lazy" src="img/port9.png" alt="FRIV gaming website redesign with purple navigation and a grid of game thumbnails">
     <div class="work-info">
       <h3>FRIV Revamp</h3>
-    <a href="https://www.figma.com/design/6GP2KZvUIOQcaSE1AqHrUs/Friv-Revamp-Web?node-id=0-1&t=JTStDgiVn56zEmWw-1" target="_blank">
-            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+    <a aria-label="Open FRIV Revamp" href="https://www.figma.com/design/6GP2KZvUIOQcaSE1AqHrUs/Friv-Revamp-Web?node-id=0-1&t=JTStDgiVn56zEmWw-1" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
           </a>
         </div>
       </div>
@@ -382,176 +577,404 @@
     </div>
   </div>
 </section>
-    <section id="skills" class="skills-section">
-        <div class="skills-heading" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="0">
-            <h2>Skills</h2>
-        </div>
-    <div class="skills-grid">
-        <div class="skill-box" data-aos="fade-up" data-aos-duration="1000">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            <h3>Creative Strategy &amp; Ad Research</h3>
-            <p>Researching competitor ads, finding creative angles, and developing concepts for static and video ads.</p>
-        </div>
-    <div class="skill-box" data-aos="fade-up" data-aos-duration="1000">
-            <i class="fa-solid fa-image"></i>
-            <h3>Static Ad Design</h3>
-            <p>Designing product-focused ads with clear benefits, offers, and layouts for different creative variations.</p>
-        </div>
-    <div class="skill-box" data-aos="fade-up" data-aos-duration="1000">
-            <i class="fa-solid fa-palette"></i>
-            <h3>Brand Identity &amp; Graphic Design</h3>
-            <p>Creating brand identity designs and consistent visual assets for social media, websites, and marketing.</p>
-        </div>
-    <div class="skill-box" data-aos="fade-up" data-aos-duration="1000">
-            <i class="fa-solid fa-film"></i>
-            <h3>Short-Form Video Editing</h3>
-            <p>Shaping footage into ads with strong hooks, clear storytelling, effective pacing, captions, and transitions.</p>
-        </div>
-     <div class="skill-box" data-aos="fade-up" data-aos-duration="1000">
-            <i class="fa-solid fa-wand-magic-sparkles"></i>
-            <h3>AI Ad Production</h3>
-            <p>Combining AI-generated imagery and video with hands-on editing to produce finished ads and testing variations.</p>
-        </div>
-    <div class="skill-box" data-aos="fade-up" data-aos-duration="1000">
-            <i class="fa-solid fa-comments"></i>
-            <h3>UGC-Style &amp; Talking-Head Creatives</h3>
-            <p>Producing AI-assisted presenter videos, product demos, and reaction-style ads around a clear creative concept.</p>
-        </div>
-    <div class="skill-box" data-aos="fade-up" data-aos-duration="1000">
-            <i class="fa-solid fa-tags"></i>
-            <h3>Product &amp; Promotional Visuals</h3>
-            <p>Designing product imagery, offer graphics, landing-page assets, and organic social media content.</p>
-        </div>
-    <div class="skill-box" data-aos="fade-up" data-aos-duration="1000">
-            <i class="fa-solid fa-laptop"></i>
-            <h3>Web &amp; UI/UX Design</h3>
-            <p>Designing website layouts and interfaces with clear visual hierarchy, consistent styling, and straightforward navigation.</p>
-        </div>
+<section id="process" aria-labelledby="process-title">
+  <header class="process-heading">
+    <div>
+      <h2 id="process-title">My Creative Process</h2>
+      <p>Here's how I turn research and ideas into ads built for performance.</p>
     </div>
-</section>
-    <section id="services" class="services-section">
-  <div class="services-container" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="100">
-    <!-- Left Text Column -->
-    <div class="services-text">
-      <h2>Services I Offer</h2>
-      <p style="font-weight: 200;">
-        From ad research and static design to brand visuals, video editing, and AI-assisted production, I help bring your creative ideas to life.
-      </p>
-      <a class="btn view-all" href="#"><i class="fa-solid fa-arrow-right"></i></a>
-    </div>
-
-    <!-- Right Grid of Cards -->
-    <div class="services-grid">
-      <div class="service-box" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="200">
-        <img src="Creative.webp" alt="Laptop displaying competitor ad research beside a notebook of creative ideas" width="1856" height="2304">
-        <h3>Creative Strategy &amp; Ad Concepts</h3>
-        <p>I research competitor ads, identify creative angles, and develop concepts for static and video advertisements that align with each brand's products and goals.</p>
-      </div>
-
-      <div class="service-box" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="300">
-        <img src="Graphic.webp" alt="Pen display showing a product visual in graphic design software" width="1856" height="2304">
-        <h3>Graphic Design &amp; Brand Visuals</h3>
-        <p>I create brand identity designs, product graphics, promotional materials, and visual assets for websites and social media.</p>
-      </div>
-
-      <div class="service-box" data-aos="fade-up" data-aos-duration="1000" data-aos-delay="400">
-        <img src="Video.webp" alt="Video editing workspace with a product video timeline and scene previews on dual monitors" width="1856" height="2304">
-        <h3>Video Editing &amp; AI Ads</h3>
-        <p>I edit short-form ads and produce AI-assisted advertising content, including product demos, UGC-style videos, and talking-head creatives.</p>
-      </div>
+  </header>
+  <div class="process-timeline">
+    <ol class="process-steps" role="list">
+      <li class="process-step">
+        <span class="process-stage-number">1</span>
+        <article class="process-card">
+          <div class="process-card-top">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <span class="process-label">DISCOVERY</span>
+          </div>
+          <h3>Research &amp; Discovery</h3>
+          <p>I research products, audiences and competitor ads using Meta Ad Library and GetHookd to find promising creative angles.</p>
+        </article>
+      </li>
+      <li class="process-step">
+        <span class="process-stage-number">2</span>
+        <article class="process-card">
+          <div class="process-card-top">
+            <i class="fa-regular fa-lightbulb" aria-hidden="true"></i>
+            <span class="process-label">PLANNING</span>
+          </div>
+          <h3>Creative Strategy</h3>
+          <p>I turn research into creative angles, hooks and detailed ad briefs, organized in spreadsheets before production.</p>
+        </article>
+      </li>
+      <li class="process-step">
+        <span class="process-stage-number">3</span>
+        <article class="process-card">
+          <div class="process-card-top">
+            <i class="fa-solid fa-clapperboard" aria-hidden="true"></i>
+            <span class="process-label">EXECUTION</span>
+          </div>
+          <h3>Creative Production</h3>
+          <p>I turn creative briefs into static and video ads using design, editing and AI tools.</p>
+        </article>
+      </li>
+      <li class="process-step">
+        <span class="process-stage-number">4</span>
+        <article class="process-card">
+          <div class="process-card-top">
+            <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+            <span class="process-label">OPTIMIZATION</span>
+          </div>
+          <h3>Variations &amp; Refinement</h3>
+          <p>I create new variations of winning ads and refine creatives based on feedback and available performance data.</p>
+        </article>
+      </li>
+      <li class="process-step">
+        <span class="process-stage-number">5</span>
+        <article class="process-card">
+          <div class="process-card-top">
+            <i class="fa-solid fa-box" aria-hidden="true"></i>
+            <span class="process-label">COMPLETION</span>
+          </div>
+          <h3>Final Delivery</h3>
+          <p>I review the final creatives for quality and accuracy before exporting them in the required formats and dimensions.</p>
+        </article>
+      </li>
+    </ol>
+    <div class="process-structure" aria-hidden="true">
+      <div class="process-mark"><span class="process-checkpoint"><span>1</span></span></div>
+      <div class="process-mark"><span class="process-checkpoint"><span>2</span></span></div>
+      <div class="process-mark"><span class="process-checkpoint"><span>3</span></span></div>
+      <div class="process-mark"><span class="process-checkpoint"><span>4</span></span></div>
+      <div class="process-mark"><span class="process-checkpoint"><span>5</span></span></div>
+      <span class="process-progress"></span>
     </div>
   </div>
 </section>
-    <section id="contact-me" class="contact-section">
-  <div class="contact-card" data-aos="fade-up" data-aos-duration="1200" data-aos-delay="100">
-    <h2 class="contact-title">Contact Me</h2>
-
-    <p class="contact-subtitle">
-      <b><em>Let’s collaborate. Fill out the form below or email me directly at</em></b>
-      <a href="mailto:jerome.lagria14@gmail.com" class="contact-email"><em>jerome.lagria14@gmail.com</em></a>
-    </p>
-
-    <form
-  id="contactForm"
-  class="contact-form"
-  action="https://formsubmit.co/jerome.lagria14@gmail.com"
-  method="POST"
->
-  <!-- FormSubmit options -->
-  <input type="hidden" name="_template" value="table">
-  <input type="hidden" name="_captcha" value="false">
-
-  <!-- Honeypot field (spam bot trap) -->
-  <input
-    type="text"
-    name="_honey"
-    style="display:none"
-    tabindex="-1"
-    autocomplete="off"
-  />
-
-  <div class="form-group">
-    <label for="name">Name</label>
-    <input
-      id="name"
-      type="text"
-      name="name"
-      placeholder="Your name"
-      required
-    />
+<section id="services" aria-labelledby="expertise-title">
+  <span id="skills" aria-hidden="true"></span>
+  <div class="expertise-slot">
+    <header class="expertise-heading">
+      <h2 id="expertise-title">Expertise &amp; Services</h2>
+      <p>What I can bring to your brand.</p>
+    </header>
   </div>
-
-  <div class="form-group">
-    <label for="email">Email</label>
-    <input
-      id="email"
-      type="email"
-      name="email"
-      placeholder="your@email.com"
-      required
-    />
-  </div>
-
-  <div class="form-group">
-  <label for="title">Title</label>
-  <input
-    id="title"
-    type="text"
-    name="_subject"
-    placeholder="e.g. Website Redesign, Ad Creation"
-    required
-  />
-</div>
-
-  <div class="form-group">
-    <label for="message">Message</label>
-    <textarea
-      id="message"
-      name="message"
-      rows="5"
-      placeholder="Tell me about your project..."
-      required
-    ></textarea>
-  </div>
-
-  <button type="submit" class="contact-submit-btn">
-    Send Message
-  </button>
-
-  <!-- Status text (cooldown / errors) -->
-  <p id="contactStatus" class="contact-status"></p>
-</form>
+  <div class="expertise-grid">
+    <div class="expertise-slot">
+      <article class="expertise-card">
+        <h3><i class="fa-regular fa-lightbulb" aria-hidden="true"></i>Creative Strategy</h3>
+        <p>Creative strategies designed to improve ad performance and support campaign scaling.</p>
+        <ul class="expertise-tags" aria-label="Specializations" role="list">
+          <li>Research</li><li>Ideation</li><li>Creative Direction</li>
+        </ul>
+      </article>
+    </div>
+    <div class="expertise-slot">
+      <article class="expertise-card">
+        <h3><i class="fa-solid fa-palette" aria-hidden="true"></i>Graphic Design</h3>
+        <p>Performance-focused designs that combine creativity with effective advertising concepts.</p>
+        <ul class="expertise-tags" aria-label="Specializations" role="list">
+          <li>Static Ads</li><li>Product Visuals</li><li>Social Media Graphics</li>
+        </ul>
+      </article>
+    </div>
+    <div class="expertise-slot">
+      <article class="expertise-card">
+        <h3><i class="fa-solid fa-clapperboard" aria-hidden="true"></i>Video Editing</h3>
+        <p>Direct-response videos that combine creative storytelling with conversion-focused editing.</p>
+        <ul class="expertise-tags" aria-label="Specializations" role="list">
+          <li>Video Ads</li><li>Short-Form Content</li><li>UGC</li><li>Viral Reels</li>
+        </ul>
+      </article>
+    </div>
+    <div class="expertise-slot">
+      <article class="expertise-card">
+        <h3><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>AI Ad Production</h3>
+        <p>High-quality ad creatives produced using AI to accelerate creative production.</p>
+        <ul class="expertise-tags" aria-label="Specializations" role="list">
+          <li>AI Images</li><li>AI Videos</li><li>AI Avatars</li><li>Product Demos</li>
+        </ul>
+      </article>
+    </div>
   </div>
 </section>
-<script src="https://unpkg.com/aos@next/dist/aos.js"></script>
-<script>
-AOS.init({
-    offset: 200,   // triggers animation 200px before element enters viewport
-    once: true,
-    duration: 1000
-});
-</script>
+<section id="tools" aria-labelledby="tools-title">
+  <header class="tools-heading">
+    <div>
+      <h2 id="tools-title">Tools &amp; Technologies</h2>
+      <p>The tools behind my creative work.</p>
+    </div>
+  </header>
+  <div class="tools-gallery">
+    <div class="tools-category">
+      <header><h3 id="tools-research">Creative Research &amp; Strategy</h3></header>
+      <ul class="tools-grid" role="list" aria-labelledby="tools-research">
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/meta.svg" width="56" height="56" alt=""></span>
+            <span>Meta Ad Library</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/gethookd.svg" width="56" height="56" alt=""></span>
+            <span>GetHookd</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/atria.svg" width="56" height="56" alt=""></span>
+            <span>Atria</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/chatgpt.svg" width="56" height="56" alt=""></span>
+            <span>ChatGPT</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/claude.svg" width="56" height="56" alt=""></span>
+            <span>Claude</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/gemini.webp" width="56" height="56" alt=""></span>
+            <span>Gemini</span>
+          </div>
+        </li>
+      </ul>
+    </div>
+    <div class="tools-category">
+      <header><h3 id="tools-design">Design &amp; Video Editing</h3></header>
+      <ul class="tools-grid" role="list" aria-labelledby="tools-design">
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/photoshop.svg" width="56" height="56" alt=""></span>
+            <span>Adobe Photoshop</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/canva.webp" width="56" height="56" alt=""></span>
+            <span>Canva</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/figma.svg" width="56" height="56" alt=""></span>
+            <span>Figma</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/capcut.svg" width="56" height="56" alt=""></span>
+            <span>CapCut</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/davinci-resolve.webp" width="56" height="56" alt=""></span>
+            <span>DaVinci Resolve</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/premiere-pro.svg" width="56" height="56" alt=""></span>
+            <span>Adobe Premiere Pro</span>
+          </div>
+        </li>
+      </ul>
+    </div>
+    <div class="tools-category">
+      <header><h3 id="tools-production">AI Tools &amp; Production</h3></header>
+      <ul class="tools-grid" role="list" aria-labelledby="tools-production">
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/chatgpt.svg" width="56" height="56" alt=""></span>
+            <span>ChatGPT Image</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/gemini.webp" width="56" height="56" alt=""></span>
+            <span>Nano Banana</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/higgsfield.webp" width="56" height="56" alt=""></span>
+            <span>Higgsfield</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/magnific.svg" width="56" height="56" alt=""></span>
+            <span>Magnific</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/weavy-ai.svg" width="56" height="56" alt=""></span>
+            <span>Weavy AI</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/bytedance.svg" width="56" height="56" alt=""></span>
+            <span>Seedance</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/kling-ai.webp" width="56" height="56" alt=""></span>
+            <span>Kling AI</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/veed.svg" width="56" height="56" alt=""></span>
+            <span>VEED</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/google-g.webp" width="56" height="56" alt=""></span>
+            <span>Gemini Omni</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/elevenlabs.svg" width="56" height="56" alt=""></span>
+            <span>ElevenLabs</span>
+          </div>
+        </li>
+      </ul>
+    </div>
+    <div class="tools-category">
+      <header><h3 id="tools-collaboration">Collaboration &amp; Workflow</h3></header>
+      <ul class="tools-grid" role="list" aria-labelledby="tools-collaboration">
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/slack.svg" width="56" height="56" alt=""></span>
+            <span>Slack</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/google-g.webp" width="56" height="56" alt=""></span>
+            <span>Google Workspace</span>
+          </div>
+        </li>
+        <li>
+          <div class="tool-tile">
+            <span class="tool-logo"><img src="img/tools/notion.svg" width="56" height="56" alt=""></span>
+            <span>Notion</span>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </div>
+</section>
+<!-- ABOUT ME SECTION -->
+<section id="about" class="about-section">
+  <div class="about-container" data-aos="fade-up" data-aos-duration="1200" data-aos-delay="100">
+    <div class="about-image">
+      <img src="image1.webp" loading="lazy" width="1414" height="2000" alt="Jerome Lagria" />
+    </div>
+    <div class="about-text">
+      <div class="about-heading">
+        <h2>About Me</h2>
+        <p>
+          I graduated with a Bachelor's degree in Information Technology, major in Database, and have always been drawn to the creative side of technology. My experience in web design and UI/UX laid the foundation for my career in creative design and advertising.
+        </p>
+        <p>
+          As I began working with different e-commerce brands, my experience expanded into creative strategy and performance advertising. I became more involved in researching competitor ads, developing creative concepts, and understanding what makes an ad effective. This also helped me develop my skills in graphic design and video editing, particularly in creating conversion-focused ad creatives.
+        </p>
+        <p>
+          With AI becoming a bigger part of the advertising industry, I've incorporated it into my creative workflow. AI ad production has since become one of my main specializations, allowing me to explore more creative concepts, speed up production, and create different ad variations for testing and scaling.
+        </p>
+        <p>
+          <strong>Always within reach, always ready. Try me and see results!</strong>
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="contact-me" aria-labelledby="contact-title">
+  <header class="contact-heading" data-contact-reveal>
+    <h2 id="contact-title">Contact Me</h2>
+    <p>Let's work together.</p>
+  </header>
 
+  <div class="contact-layout">
+    <div data-contact-reveal>
+      <div class="contact-info">
+        <h3>Have an <span class="contact-underlined-word">opportunity<svg aria-hidden="true" focusable="false" viewBox="0 0 160 7" preserveAspectRatio="none">
+          <path d="M2 4.75 Q76 0.25 158 3.75" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+        </svg></span> in mind?</h3>
+        <p>I'm open to new opportunities and long-term collaborations. Feel free to reach out.</p>
+        <ul class="contact-methods" role="list">
+          <li class="contact-email-method">
+            <a href="mailto:jerome.lagria14@gmail.com">
+              <i class="fa-solid fa-envelope" aria-hidden="true"></i>
+              <span><strong>Email Me</strong>jerome.lagria14@gmail.com</span>
+            </a>
+            <span class="contact-copy-status" role="status"></span>
+          </li>
+          <li>
+            <a href="https://wa.me/639943013691" target="_blank" rel="noopener noreferrer">
+              <i class="fa-brands fa-whatsapp" aria-hidden="true"></i>
+              <span><strong>WhatsApp</strong>+63 994 301 3691</span>
+            </a>
+          </li>
+          <li>
+            <a href="https://www.linkedin.com/in/jerome-lagria/" target="_blank" rel="noopener noreferrer">
+              <i class="fa-brands fa-linkedin-in" aria-hidden="true"></i>
+              <span><strong>LinkedIn</strong>Connect with me</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div data-contact-reveal>
+      <form id="contactForm" class="contact-form" aria-labelledby="contact-form-title"
+            action="https://formsubmit.co/jerome.lagria14@gmail.com" method="POST">
+        <h3 id="contact-form-title">Send me a message</h3>
+        <input type="hidden" name="_template" value="table">
+        <input type="hidden" name="_captcha" value="false">
+        <input type="text" name="_honey" hidden tabindex="-1" autocomplete="off">
+
+        <div class="contact-identity">
+          <label>Name
+            <input type="text" name="name" autocomplete="name" placeholder="Your name" required>
+          </label>
+          <label>Email
+            <input type="email" name="email" autocomplete="email" placeholder="Your email" required>
+          </label>
+        </div>
+        <label>Subject
+          <input type="text" name="_subject" placeholder="What would you like to discuss?" required>
+        </label>
+        <label>Message
+          <textarea name="message" rows="4" placeholder="Tell me about your project or opportunity..." required></textarea>
+        </label>
+        <button type="submit" class="contact-submit-btn">
+          <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+          <span>Send Message</span>
+        </button>
+        <p id="contactStatus" role="status" aria-atomic="true"></p>
+      </form>
+    </div>
+  </div>
+</section>
+<script src="contact.js"></script>
+<script src="process-timeline.js"></script>
+<script src="tools-gallery.js"></script>
 <script>
 (() => {
     const nav = document.querySelector('nav');
@@ -560,6 +983,8 @@ AOS.init({
     const viewport = window.visualViewport;
     let activeSection;
     let framePending = false;
+    const updateProcess = window.createProcessTimeline?.(document.getElementById('process'), scheduleUpdate, navigationType);
+    const updateTools = window.createToolsGallery?.(document.getElementById('tools'), scheduleUpdate, restoringView || Boolean(location.hash));
 
     function updateCurrentSection() {
         framePending = false;
@@ -581,6 +1006,8 @@ AOS.init({
             }
         }
 
+        updateProcess?.(usableTop, bottom);
+        updateTools?.(usableTop, bottom);
         if (current === activeSection) return;
         activeSection = current;
         for (const link of links) {
@@ -595,80 +1022,121 @@ AOS.init({
         requestAnimationFrame(updateCurrentSection);
     }
 
-    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('scroll', scheduleUpdate, { passive: true, capture: true });
     window.addEventListener('resize', scheduleUpdate);
     window.addEventListener('pageshow', scheduleUpdate);
     viewport?.addEventListener('resize', scheduleUpdate);
     viewport?.addEventListener('scroll', scheduleUpdate, { passive: true });
-    const layoutObserver = new ResizeObserver(scheduleUpdate);
-    layoutObserver.observe(nav);
-    sections.forEach(section => layoutObserver.observe(section, { box: 'border-box' }));
+    const aboutEntrance = document.querySelector('#about .about-container');
+    const portraitPhone = matchMedia('(max-width: 480px) and (orientation: portrait)');
+    const homeText = document.querySelectorAll('#home h1, #home .Typewriter, #home .Typewriter + [data-aos]');
+    function updateHomeOffset() {
+        for (const element of homeText) {
+            if (portraitPhone.matches) element.dataset.aosOffset = '64';
+            else delete element.dataset.aosOffset;
+        }
+    }
+    updateHomeOffset();
+    portraitPhone.addEventListener('change', () => {
+        updateHomeOffset();
+        if (document.body.classList.contains('aos-live')) AOS.refresh();
+    });
+    function updateAboutOffset() {
+        // AOS tests unscaled document offsets against the scaled window scroll position.
+        const scale = parseFloat(getComputedStyle(document.body).zoom) || 1;
+        const offset = String(Math.round(200 + aboutEntrance.offsetTop * (scale - 1)));
+        if (aboutEntrance.dataset.aosOffset === offset) return;
+        aboutEntrance.dataset.aosOffset = offset;
+        if (document.body.classList.contains('aos-live')) AOS.refresh();
+    }
+    updateAboutOffset();
+    if (window.ResizeObserver) {
+        const layoutObserver = new ResizeObserver(() => {
+            updateAboutOffset();
+            scheduleUpdate();
+        });
+        layoutObserver.observe(nav);
+        layoutObserver.observe(document.getElementById('results-impact'));
+        sections.forEach(section => layoutObserver.observe(section, { box: 'border-box' }));
+    }
     updateCurrentSection();
 
-    nav.querySelectorAll('.links a, .dropdown a[href="#home"]').forEach(link => {
+    const worksCTA = document.querySelector('.home-cta[href="#myworks"]');
+    for (const link of [...links, worksCTA]) {
         link.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+                event.shiftKey || event.altKey) return;
             event.preventDefault();
-            document.getElementById(link.hash.slice(1)).scrollIntoView({ behavior: 'smooth' });
+            clearReadingClearance();
+            if (location.hash !== link.hash) {
+                const next = { ...history.state };
+                delete next.readingPosition;
+                delete next.worksFragment;
+                history.pushState(next, '', link.hash);
+            }
+            document.getElementById(link.hash.slice(1)).scrollIntoView({
+                behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+            });
         });
-    });
-
-    const menu = nav.querySelector('.dropdown');
-    const toggle = nav.querySelector('.hamburg');
-    function setMenuOpen(open) {
-        menu.inert = !open;
-        toggle.setAttribute('aria-expanded', String(open));
-        (open ? menu.querySelector('[aria-current]') : toggle).focus({ preventScroll: true });
     }
-    toggle.addEventListener('click', () => setMenuOpen(true));
-    menu.querySelector('.cancel').addEventListener('click', () => setMenuOpen(false));
-    menu.addEventListener('keydown', event => {
-        if (event.key === 'Escape') setMenuOpen(false);
-    });
 })();
 </script>
 
-<script src="works-gallery.js"></script>
+<script src="works-gallery.js" onerror="delete document.documentElement.dataset.worksEntry"></script>
 
 <script>
-(function () {
-  const form = document.getElementById('contactForm');
-  const statusEl = document.getElementById('contactStatus');
-  const COOLDOWN_MINUTES = 5;
+(() => {
+    if (!document.documentElement.hasAttribute('data-reveal-expertise')) return;
+    const section = document.getElementById('services');
+    const grid = section.querySelector('.expertise-grid');
+    const heading = section.querySelector('.expertise-slot');
+    const nav = document.querySelector('nav');
+    const pending = new Set(section.querySelectorAll('.expertise-slot'));
+    let observer;
 
-  if (!form) return;
-
-  form.addEventListener('submit', function (e) {
-    const now = Date.now();
-    const last = localStorage.getItem('contactLastSubmit');
-    const cooldownMs = COOLDOWN_MINUTES * 60 * 1000;
-
-    if (last && now - Number(last) < cooldownMs) {
-      e.preventDefault();
-
-      const remaining = cooldownMs - (now - Number(last));
-      const mins = Math.ceil(remaining / 60000);
-
-      if (statusEl) {
-        statusEl.textContent =
-          `You recently sent a message. Please try again in about ${mins} minute` +
-          (mins > 1 ? 's.' : '.');
-      }
-
-      return;
+    // Use visible card geometry; gallery filters and body zoom can change document offsets.
+    function reveal(entries, source) {
+        if (source !== observer) return;
+        const paired = grid.children[0].offsetTop === grid.children[1].offsetTop;
+        let delay = 0;
+        for (const entry of entries) {
+            if (!entry.isIntersecting || entry.intersectionRatio < source.thresholds[0]) continue;
+            const slot = entry.target;
+            if (delay) slot.style.setProperty('--expertise-delay', delay + 'ms');
+            slot.classList.add('is-revealed');
+            observer.unobserve(slot);
+            pending.delete(slot);
+            if (paired || slot === heading) delay += 100;
+        }
+        if (!pending.size) window.removeEventListener('resize', observeSlots);
     }
 
-    // Save timestamp so they can't spam
-    localStorage.setItem('contactLastSubmit', String(now));
-
-    // Simple UX: disable button + change text
-    const btn = form.querySelector('.contact-submit-btn');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'Sending...';
+    function observeSlots() {
+        observer?.disconnect();
+        const navHeight = Math.ceil(nav.getBoundingClientRect().bottom);
+        const usableHeight = Math.max(1, document.documentElement.clientHeight - navHeight);
+        const tallest = Math.max(1, ...Array.from(pending, slot => slot.getBoundingClientRect().height));
+        observer = new IntersectionObserver(reveal, {
+            rootMargin: `-${navHeight}px 0px 0px`,
+            threshold: 0.18 * Math.min(1, usableHeight / tallest)
+        });
+        pending.forEach(slot => observer.observe(slot));
     }
-  });
+    function start() {
+        window.addEventListener('resize', observeSlots);
+        observeSlots();
+    }
+    if (restoringView || location.hash) {
+        window.addEventListener('pageshow', async () => {
+            await document.fonts.ready;
+            requestAnimationFrame(start);
+        }, { once: true });
+    } else {
+        start();
+    }
 })();
 </script>
+
 
 
 <script src="typewriter.js"></script>

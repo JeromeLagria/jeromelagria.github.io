@@ -1,4 +1,6 @@
 (() => {
+  // The native sample links remain available without viewport tracking.
+  if (!window.ResizeObserver || !window.IntersectionObserver) return;
   const section = document.getElementById('myworks');
   const gallery = section.querySelector('.video-gallery');
   const grid = gallery.querySelector('.video-grid');
@@ -11,6 +13,7 @@
   const more = section.querySelector('#showMoreBtn');
   const less = section.querySelector('#showLessBtn');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const root = document.documentElement;
 
   // In display order: asset stem, filter, accessible name, audible track, optional framing scale.
   const catalogue = [
@@ -175,14 +178,12 @@
 
   function measureEntrances() {
     const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
-    // A fragment can scroll the body as well as the document. AOS only counts the latter.
-    const bodyScroll = document.body.scrollTop * zoom;
     const videoOffset = 0.25 * measureVideoViewport().visibleHeight;
     let lastGroup, firstCard, rowTop;
     let delay = 0;
     for (const element of entrances) {
-      if (!element.getClientRects().length) {
-        // A hidden element has offsetTop zero. Defer its once-only entrance until shown.
+      if (root.dataset.worksEntry === 'reload' || !element.getClientRects().length) {
+        // AOS entrances are once-only. Wait for restored geometry and a visible layout box.
         element.dataset.aosOffset = Number.MAX_SAFE_INTEGER;
         continue;
       }
@@ -200,7 +201,7 @@
         precedingGroup.set(element, lastGroup);
         lastGroup = element;
         offset = Math.min(videoOffset, 0.25 * element.offsetHeight * zoom);
-      } else if (zoom === 1 && !bodyScroll) {
+      } else if (zoom === 1) {
         element.removeAttribute('data-aos-offset');
         continue;
       }
@@ -210,12 +211,12 @@
         for (let node = element; node; node = node.offsetParent) top += node.offsetTop;
         offset += top * (zoom - 1);
       }
-      element.dataset.aosOffset = Math.round(offset - bodyScroll);
+      element.dataset.aosOffset = Math.round(offset);
     }
   }
   function refreshEntrances() {
     measureEntrances();
-    window.AOS?.refresh();
+    if (document.body.classList.contains('aos-live')) AOS.refresh();
   }
   window.addEventListener('resize', measureEntrances, { capture: true });
   window.addEventListener('load', refreshEntrances, { once: true });
@@ -251,6 +252,7 @@
       if (preview.active) visibleObserver.observe(preview.slot);
     }
   }
+  section.classList.add('gallery-live');
   observeViewport();
   const layoutObserver = new ResizeObserver(observeViewport);
   layoutObserver.observe(navigation);
@@ -284,22 +286,34 @@
     updateVideos();
     refreshEntrances();
   }
-  categories.forEach(button => button.addEventListener('click', () => selectCategory(button.dataset.filter)));
+  // Restore the same rows before the browser restores the scroll position for this entry.
+  function rememberView() {
+    history.replaceState({ ...history.state, worksGallery: { category, videoType, expanded: more.hidden } }, '');
+  }
+  categories.forEach(button => button.addEventListener('click', () => {
+    selectCategory(button.dataset.filter);
+    rememberView();
+  }));
   filters.forEach(button => button.addEventListener('click', () => {
     videoType = button.dataset.type;
     filters.forEach(filter => filter.setAttribute('aria-pressed', String(filter === button)));
     updateVideos();
     refreshEntrances();
+    rememberView();
   }));
 
-  function expandProjects(expanded) {
+  function setExpanded(expanded) {
     extraItems.forEach(item => {
       item.classList.toggle('hidden', !expanded);
     });
     more.hidden = expanded;
     less.hidden = !expanded;
+  }
+  function expandProjects(expanded) {
+    setExpanded(expanded);
     refreshEntrances();
     (expanded ? less : more).focus({ preventScroll: true });
+    rememberView();
   }
   more.addEventListener('click', () => expandProjects(true));
   less.addEventListener('click', () => expandProjects(false));
@@ -320,8 +334,15 @@
     const value = new URLSearchParams(query).get('filter');
     return categories.find(button => button.dataset.filter === value)?.dataset.filter;
   }
-  selectCategory(linkedCategory() || category);
-  window.AOS?.refreshHard();
+  function restoreGallery(view) {
+    videoType = filters.find(button => button.dataset.type === view?.videoType)?.dataset.type || 'all';
+    filters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.type === videoType)));
+    setExpanded(view?.expanded === true);
+    const savedCategory = categories.find(button => button.dataset.filter === view?.category);
+    selectCategory(savedCategory?.dataset.filter || linkedCategory() || 'video');
+  }
+  restoreGallery(restoringView ? history.state?.worksGallery : null);
+  if (!history.state?.worksGallery) rememberView();
 
   function scrollToLinkedCategory(behavior) {
     if (!location.hash.startsWith('#myworks?') || history.state?.worksFragment === location.hash) return;
@@ -329,10 +350,18 @@
     history.replaceState({ ...history.state, worksFragment: location.hash }, '');
     section.scrollIntoView({ behavior });
   }
-  const root = document.documentElement;
-  if (root.dataset.worksEntry) {
+  if (root.dataset.worksEntry === 'reload') {
+    window.addEventListener('pageshow', async () => {
+      await document.fonts.ready;
+      requestAnimationFrame(() => {
+        // Commit the unanimated start styles before AOS evaluates the restored viewport.
+        section.getBoundingClientRect();
+        delete root.dataset.worksEntry;
+        refreshEntrances();
+      });
+    }, { once: true });
+  } else if (root.dataset.worksEntry) {
     if (root.dataset.worksEntry === 'anchor') scrollToLinkedCategory('instant');
-    document.body.addEventListener('scroll', refreshEntrances, { passive: true });
     const landing = new AbortController();
     function presentLanding() {
       if (landing.signal.aborted) return;
@@ -358,9 +387,16 @@
       window.addEventListener(event, presentLanding, { passive: true, signal: landing.signal });
     }
   }
+  // Restore the row layout before the browser applies this entry's native scroll offset.
+  window.addEventListener('popstate', event => {
+    if (event.state?.worksGallery) restoreGallery(event.state.worksGallery);
+  });
   window.addEventListener('hashchange', () => {
-    const value = linkedCategory();
-    if (value) selectCategory(value);
+    if (!history.state?.worksGallery) {
+      const value = linkedCategory();
+      if (value) selectCategory(value);
+      rememberView();
+    }
     scrollToLinkedCategory(reducedMotion.matches ? 'instant' : 'smooth');
   });
 })();
