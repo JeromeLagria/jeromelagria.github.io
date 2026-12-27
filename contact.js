@@ -1,33 +1,101 @@
+function createContactReveal(scheduleUpdate, readingPending) {
+  const section = document.getElementById('contact-me');
+  const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  if (!section || !window.IntersectionObserver || !motion || motion.matches) {
+    document.documentElement.removeAttribute('data-draw-contact-underline');
+    return;
+  }
+
+  // Keep intersections received during the reading hold. The shared scroll frame
+  // can release them even when no further observer threshold is crossed.
+  const pending = new Set(section.querySelectorAll('[data-contact-reveal]'));
+  const visible = new Set();
+  let released = false;
+  let observer;
+  function trackContact(entries) {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) visible.delete(entry.target);
+      else if (released) reveal(entry.target);
+      else visible.add(entry.target);
+    }
+    if (visible.size) scheduleUpdate();
+  }
+
+  function reveal(slot) {
+    if (!pending.delete(slot)) return;
+    observer?.unobserve(slot);
+    slot.classList.add('is-revealed');
+    // The animation's backwards fill now hides the stroke during its delay.
+    // Clear the pre-load guard so a cancelled animation leaves a visible line.
+    if (slot.querySelector('.contact-underlined-word')) {
+      document.documentElement.removeAttribute('data-draw-contact-underline');
+    }
+  }
+  function release() {
+    released = true;
+    visible.forEach(reveal);
+    visible.clear();
+  }
+  function focusContact(event) {
+    const slot = event.target.closest('[data-contact-reveal]');
+    if (!slot) return;
+    release();
+    reveal(slot);
+    // Never put keyboard focus inside a delayed or partially faded form.
+    for (const animation of slot.getAnimations({ subtree: true })) {
+      if (animation.animationName === 'process-fade-up') animation.finish();
+    }
+  }
+  function disableReveal() {
+    observer?.disconnect();
+    pending.clear();
+    visible.clear();
+    section.classList.remove('contact-live');
+    section.removeEventListener('focusin', focusContact);
+    document.documentElement.removeAttribute('data-draw-contact-underline');
+  }
+  function observeContact() {
+    if (!section.classList.contains('contact-live')) return;
+    try {
+      observer = new IntersectionObserver(trackContact, { threshold: 0.05 });
+      pending.forEach(slot => observer.observe(slot));
+    } catch {
+      disableReveal();
+    }
+  }
+  section.classList.add('contact-live');
+  section.addEventListener('focusin', focusContact);
+  motion.addEventListener('change', disableReveal, { once: true });
+  if (restoringView || location.hash) {
+    window.addEventListener('pageshow', async () => {
+      await document.fonts?.ready;
+      requestAnimationFrame(observeContact);
+      scheduleUpdate();
+    }, { once: true });
+  } else {
+    observeContact();
+  }
+
+  return function updateContact(top, bottom, atBottom) {
+    // At the scroll limit there may be no further observer delivery. Only
+    // recover slots on screen, leaving offscreen rows independent on phones.
+    if (atBottom && observer && pending.size) {
+      for (const slot of pending) {
+        const box = slot.getBoundingClientRect();
+        if (box.bottom > top && box.top < bottom) visible.add(slot);
+      }
+    }
+    if (visible.size && !readingPending?.(section, top, bottom)) release();
+  };
+}
+
 (() => {
   const section = document.getElementById('contact-me');
+  if (!section) return;
   const form = section.querySelector('form');
   const status = document.getElementById('contactStatus');
   const button = form.querySelector('[type="submit"]');
   const buttonLabel = button.querySelector('span');
-
-  if (window.IntersectionObserver && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        entry.target.classList.add('is-revealed');
-        observer.unobserve(entry.target);
-      }
-    }, { threshold: 0.05 });
-
-    section.classList.add('contact-live');
-    // Observe stationary wrappers once the browser has restored its scroll position.
-    function observeContact() {
-      section.querySelectorAll('[data-contact-reveal]').forEach(slot => observer.observe(slot));
-    }
-    if (restoringView || location.hash) {
-      window.addEventListener('pageshow', async () => {
-        await document.fonts.ready;
-        requestAnimationFrame(observeContact);
-      }, { once: true });
-    } else {
-      observeContact();
-    }
-  }
 
   if (navigator.clipboard?.writeText) {
     const emailRow = section.querySelector('.contact-email-method');

@@ -15,17 +15,25 @@
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const root = document.documentElement;
 
-  // In display order: asset stem, filter, accessible name, audible track, optional framing scale.
+  const maxExpandedHeight = 1080;
+  const maxUpscale = 1.5;
+  // Track display sizes give a stable fit before metadata and a reliable upscale
+  // limit. The optional scale frames the inline player and its placeholder only.
   const catalogue = [
-    ['1_UGC_Podcast',  'ugc',   'UGC podcast ad', true],
-    ['1_Viral',        'viral', 'Viral reel 1, park bench startup idea', true, 1.006],
-    ['2_UGC_LongForm', 'ugc',   'Long-form UGC product ad', true, 1.005],
-    ['2_Viral',        'viral', 'Viral reel 2, rate my startup idea', true],
-    ['3_UGC_Reaction', 'ugc',   'UGC founder reaction ad', false, 1.015],
-    ['4_UGC_New',      'ugc',   'UGC outdoor subscriber testimonial', true, 1.037],
-    ['3_Viral',        'viral', 'Viral reel 3, do not show this to a founder', false],
-    ['4_Viral',        'viral', 'Viral reel 4, weekend startup idea', false],
+    ['1_UGC_Podcast',  'ugc',   'UGC podcast ad', true, 608, 1080],
+    ['2_UGC_ShortForm', 'ugc',  'Short-form UGC ad', true, 402, 720, 1.012],
+    ['3_UGC_LongForm', 'ugc',   'Long-form UGC product ad', true, 607, 1080, 1.005],
+    // The contained background rounds down at some widths. Add 0.003 to the poster scale only.
+    ['4_UGC_New',      'ugc',   'UGC outdoor subscriber testimonial', true, 392, 720, 1.037, 0.003],
+    ['5_UGC_Reaction', 'ugc',   'UGC founder reaction ad', false, 601, 1080, 1.015],
+    ['1_Viral',        'viral', 'Viral reel 1, park bench startup idea', true, 609, 1080, 1.006],
+    ['2_Viral',        'viral', 'Viral reel 2, rate my startup idea', true, 608, 1080],
+    ['3_Viral',        'viral', 'Viral reel 3, do not show this to a founder', false, 608, 1080, 1.006],
+    ['4_Viral',        'viral', 'Viral reel 4, weekend startup idea', false, 778, 1080, 1.012],
   ];
+  const dialog = gallery.querySelector('.video-lightbox');
+  const closeButton = dialog.querySelector('.close-preview');
+  let expanded = null;
   const previews = new Map();
   let category = 'video';
   let videoType = 'all';
@@ -54,16 +62,16 @@
     }
   }
 
-  function pause(preview) {
+  function pause(preview, mute = true) {
     preview.pending = null;
-    preview.video.muted = true;
+    if (mute) preview.video.muted = true;
     preview.video.pause();
     refreshControls(preview);
   }
 
   function start(preview) {
     const { video } = preview;
-    if (!preview.visible || document.hidden || !preview.active ||
+    if ((expanded ? expanded.preview !== preview : !preview.visible) || document.hidden || !preview.active ||
         preview.intent === 'pause' || preview.blocked ||
         (reducedMotion.matches && preview.intent !== 'play')) return;
     prepare(preview);
@@ -81,9 +89,10 @@
   }
 
   function togglePlayback(preview) {
+    if (expanded && expanded.preview !== preview) return;
     if (!preview.video.paused) {
       preview.intent = 'pause';
-      pause(preview);
+      pause(preview, !expanded);
       return;
     }
     preview.intent = 'play';
@@ -94,6 +103,7 @@
   }
 
   function toggleSound(preview) {
+    if (expanded && expanded.preview !== preview) return;
     const { video } = preview;
     if (video.muted) {
       for (const other of previews.values()) {
@@ -104,7 +114,7 @@
       }
       video.muted = false;
       // An explicitly paused or reduced-motion preview waits for its Play button.
-      if (preview.intent !== 'pause' && (!reducedMotion.matches || preview.intent === 'play')) {
+      if (!expanded && preview.intent !== 'pause' && (!reducedMotion.matches || preview.intent === 'play')) {
         preview.visible = true;
         preview.blocked = false;
         start(preview);
@@ -115,16 +125,18 @@
     refreshControls(preview);
   }
 
-  for (const [stem, type, name, hasAudio, scale] of catalogue) {
+  for (const [stem, type, name, hasAudio, width, height, scale = 1, posterAdjustment = 0] of catalogue) {
     const slot = template.content.firstElementChild.cloneNode(true);
     const card = slot.querySelector('.video-card');
     const video = card.querySelector('video');
     const sound = card.querySelector('.sound-control');
     const playback = card.querySelector('.playback-control');
+    const expand = card.querySelector('.expand-control');
     const preview = { slot, card, video, sound: hasAudio ? sound : null, playback, stem, type, name,
+      expand, width, height, scale, posterAdjustment, home: card.parentElement,
       intent: 'auto', active: false, visible: false, blocked: false, pending: null };
     video.setAttribute('aria-label', name);
-    if (scale) video.style.transform = 'scale(' + scale + ')';
+    if (scale !== 1) video.style.transform = 'scale(' + scale + ')';
     video.muted = true;
     try { video.volume = 0.5; } catch { /* Some devices control volume in hardware. */ }
     if (hasAudio) {
@@ -133,7 +145,22 @@
     } else {
       sound.remove();
     }
-    video.addEventListener('click', () => hasAudio ? toggleSound(preview) : togglePlayback(preview));
+    expand.setAttribute('aria-label', 'Expand ' + name);
+    expand.addEventListener('click', () => openPreview(preview));
+    video.addEventListener('resize', () => updateExpansion(preview));
+    video.addEventListener('seeked', () => {
+      // Some WebKit players pause on the loop seek to zero. Reuse the normal
+      // intent, visibility and rejection checks, never force an explicit pause to play.
+      if (expanded?.preview === preview && video.loop && video.paused && video.currentTime < .05) {
+        start(preview);
+      }
+    });
+    video.addEventListener('click', () => {
+      if (expanded) togglePlayback(preview);
+      else if (!expand.hidden) openPreview(preview);
+      else if (hasAudio) toggleSound(preview);
+      else togglePlayback(preview);
+    });
     playback.addEventListener('click', () => togglePlayback(preview));
     for (const event of ['play', 'pause', 'volumechange']) {
       video.addEventListener(event, () => refreshControls(preview));
@@ -153,6 +180,150 @@
     grid.append(slot);
   }
 
+  function expansionSize(preview) {
+    const viewport = window.visualViewport;
+    const w = viewport?.width ?? root.clientWidth;
+    const h = viewport?.height ?? root.clientHeight;
+    if (!dialog.showModal || w < 600 || viewport?.scale > 1.01 || preview.slot.hidden || gallery.hidden) return;
+    const { video, width, height, scale, slot } = preview;
+    const ratio = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : width / height;
+    if (!Number.isFinite(ratio) || ratio <= 0) return;
+    const box = slot.getBoundingClientRect();
+    // Compare contained images, excluding letterboxing and temporary hover elevation.
+    const inlineHeight = Math.min(box.height, box.width / ratio) * scale;
+    // Leave room for the 44px close control, its 12px gap and a 16px edge.
+    // Limit enlargement by track height, since decoded dimensions can reflect pixel aspect or layout.
+    const fit = Math.min(h * .88, h - 32, (w - 144) / ratio, maxExpandedHeight, height * maxUpscale);
+    if (inlineHeight && fit >= Math.max(110, inlineHeight * 1.1)) return { width: fit * ratio, height: fit };
+  }
+
+  function sizeDialog(size) {
+    dialog.style.width = size.width + 'px';
+    dialog.style.height = size.height + 'px';
+  }
+
+  function updateExpansion(preview) {
+    const size = expansionSize(preview);
+    const hidden = !size || expanded?.preview === preview;
+    if (preview.expand.hidden !== hidden) preview.expand.hidden = hidden;
+    if (expanded?.preview === preview) {
+      if (size) sizeDialog(size);
+      else finishPreview();
+    }
+  }
+
+  function resizePreviews() {
+    for (const preview of previews.values()) updateExpansion(preview);
+  }
+
+  // Keep the original player, source, playhead and pending request together.
+  function moveCard(preview, destination) {
+    const playing = !preview.video.paused;
+    if (destination.moveBefore) destination.moveBefore(preview.card, null);
+    else destination.append(preview.card);
+    // Older engines may pause media during an ordinary DOM insertion.
+    if (playing && preview.video.paused) {
+      preview.pending = null;
+      start(preview);
+    }
+  }
+
+  function openPreview(preview) {
+    if (expanded || !preview.active) return;
+    const size = expansionSize(preview);
+    if (!size) return;
+    const y = window.scrollY;
+    sizeDialog(size);
+    dialog.setAttribute('aria-label', 'Video preview: ' + preview.name);
+    try {
+      dialog.showModal();
+    } catch {
+      preview.expand.hidden = true;
+      return;
+    }
+    expanded = { preview, y };
+    // Stop an in-progress smooth anchor scroll before locking the page.
+    window.scrollTo({ top: y, behavior: 'instant' });
+    root.classList.add('preview-open');
+    // The modal owns playback until a fresh intersection sample on exit.
+    nearbyObserver.disconnect();
+    visibleObserver.disconnect();
+    for (const other of previews.values()) {
+      if (other !== preview) pause(other);
+    }
+    prepare(preview);
+    preview.home.style.setProperty('--preview-poster', 'url("' + preview.video.poster + '")');
+    preview.home.style.setProperty('--preview-scale', String(preview.scale + preview.posterAdjustment));
+    preview.home.classList.add('has-preview');
+    preview.expand.hidden = true;
+    moveCard(preview, dialog);
+    closeButton.focus({ preventScroll: true });
+  }
+
+  function finishPreview(restore = true) {
+    if (!expanded) return;
+    const { preview, y, timer } = expanded;
+    clearTimeout(timer);
+    moveCard(preview, preview.home);
+    preview.home.style.removeProperty('--preview-poster');
+    preview.home.style.removeProperty('--preview-scale');
+    preview.home.classList.remove('has-preview');
+    expanded = null;
+    dialog.close();
+    dialog.classList.remove('closing');
+    root.classList.remove('preview-open');
+    updateExpansion(preview);
+    // Never fight native restoration during history traversal or page exit.
+    if (restore) {
+      const target = preview.expand.hidden ? preview.playback : preview.expand;
+      target.focus({ preventScroll: true });
+      if (window.scrollY !== y) window.scrollTo({ top: y, behavior: 'instant' });
+    }
+    observeViewport();
+    for (const other of previews.values()) {
+      if (other.active) nearbyObserver.observe(other.slot);
+    }
+  }
+
+  function closePreview() {
+    if (!expanded || expanded.timer) return;
+    if (reducedMotion.matches) return finishPreview();
+    dialog.classList.add('closing');
+    // A transition may be reversed, canceled or suppressed by the browser.
+    expanded.timer = setTimeout(finishPreview, 210);
+  }
+
+  closeButton.addEventListener('click', closePreview);
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) finishPreview();
+  });
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    closePreview();
+  });
+  dialog.addEventListener('pointerdown', event => {
+    if (expanded) expanded.outside = event.target === dialog;
+  });
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog && expanded?.outside) closePreview();
+  });
+  dialog.addEventListener('keydown', event => {
+    if (!expanded || event.key !== 'Tab') return;
+    const last = expanded.preview.playback;
+    if (event.shiftKey && (document.activeElement === closeButton || document.activeElement === dialog)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      closeButton.focus();
+    }
+  });
+  for (const event of ['popstate', 'hashchange', 'pagehide']) {
+    window.addEventListener(event, () => finishPreview(false));
+  }
+  window.visualViewport?.addEventListener('resize', resizePreviews);
+  window.addEventListener('resize', resizePreviews);
+
   const navigation = document.querySelector('nav');
   function measureVideoViewport() {
     const navHeight = Math.ceil(navigation.getBoundingClientRect().height);
@@ -162,6 +333,8 @@
   }
 
   const entrances = section.querySelectorAll('[data-aos]');
+  const heading = section.querySelector('.works-heading');
+  let headingEligibleAt = Infinity;
   const precedingGroup = new Map();
   const entranceStarts = new Map();
   document.addEventListener('aos:in', ({ detail: element }) => {
@@ -179,11 +352,12 @@
   function measureEntrances() {
     const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
     const videoOffset = 0.25 * measureVideoViewport().visibleHeight;
+    const deferred = worksIntro || root.dataset.worksEntry === 'reload';
     let lastGroup, firstCard, rowTop;
     let delay = 0;
     for (const element of entrances) {
-      if (root.dataset.worksEntry === 'reload' || !element.getClientRects().length) {
-        // AOS entrances are once-only. Wait for restored geometry and a visible layout box.
+      if ((deferred && element !== heading) || !element.getClientRects().length) {
+        // Keep once-only AOS entrances unconsumed until the first approach or restoration settles.
         element.dataset.aosOffset = Number.MAX_SAFE_INTEGER;
         continue;
       }
@@ -205,11 +379,16 @@
         element.removeAttribute('data-aos-offset');
         continue;
       }
-      if (zoom !== 1) {
+      if (zoom !== 1 || deferred) {
         // AOS sums unscaled offsets; account for the site's large-screen body zoom.
         let top = 0;
         for (let node = element; node; node = node.offsetParent) top += node.offsetTop;
         offset += top * (zoom - 1);
+        if (deferred) {
+          // Save the heading's normal AOS crossing before deferring its once-only fade.
+          headingEligibleAt = top + Math.round(offset) - window.innerHeight;
+          offset = Number.MAX_SAFE_INTEGER;
+        }
       }
       element.dataset.aosOffset = Math.round(offset);
     }
@@ -218,10 +397,83 @@
     measureEntrances();
     if (document.body.classList.contains('aos-live')) AOS.refresh();
   }
+
+  function coordinateIntro() {
+    const impact = document.querySelector('.results-impact');
+    const target = location.hash && document.getElementById(location.hash.slice(1).split('?')[0]);
+    if (!impact?.getAnimations || !root.hasAttribute('data-reveal-results') ||
+        !document.body.classList.contains('aos-live') || reducedMotion.matches ||
+        (target && section.contains(target)) || navigationType === 'back_forward') return;
+
+    const rest = 100;
+    const maxWait = 400;
+    const releaseFraction = .45;
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    let timeout;
+    let impactDeadline = Infinity;
+    let headingDeadline = Infinity;
+
+    function release() {
+      if (signal.aborted) return;
+      listeners.abort();
+      clearTimeout(timeout);
+      worksIntro = null;
+      // AOS checks current offsets again, including after a reversal or resize.
+      refreshEntrances();
+    }
+
+    // One timer for both deadlines. Finishing Impact never extends the heading's budget.
+    function scheduleRelease() {
+      clearTimeout(timeout);
+      const deadline = Math.min(impactDeadline, headingDeadline);
+      if (!Number.isFinite(deadline)) return;
+      timeout = setTimeout(() => {
+        // A jump back to the page top can skip the navigation frame's section loop.
+        if (headingDeadline < impactDeadline && window.scrollY < headingEligibleAt) {
+          headingDeadline = Infinity;
+          scheduleRelease();
+        } else {
+          release();
+        }
+      }, deadline - performance.now());
+    }
+
+    function trackImpact() {
+      // Only the statements panel matters on a stacked layout. Its opacity
+      // transition includes the existing desktop stagger when applicable.
+      const fade = impact.getAnimations().find(animation => animation.transitionProperty === 'opacity');
+      if (!fade?.finished) return release();
+      impactDeadline = performance.now() + fade.effect.getComputedTiming().endTime + rest + 200;
+      scheduleRelease();
+      fade.finished.then(() => {
+        if (signal.aborted) return;
+        // Count the pause from completion, even if Works is still below the fold.
+        impactDeadline = performance.now() + rest;
+        scheduleRelease();
+      }, release);
+    }
+
+    function checkPosition(top, usableTop, bottom) {
+      if (top <= usableTop + releaseFraction * (bottom - usableTop)) return release();
+      const eligible = window.scrollY >= headingEligibleAt;
+      if (eligible === Number.isFinite(headingDeadline)) return;
+      // Start once per continuous period of eligibility, even if Impact never starts.
+      headingDeadline = eligible ? performance.now() + maxWait : Infinity;
+      scheduleRelease();
+    }
+
+    worksIntro = { trackImpact, checkPosition, release };
+    section.addEventListener('focusin', release, { signal });
+    window.addEventListener('popstate', release, { signal });
+    reducedMotion.addEventListener('change', release, { signal });
+    if (impact.parentElement.classList.contains('is-revealed')) trackImpact();
+  }
   window.addEventListener('resize', measureEntrances, { capture: true });
   window.addEventListener('load', refreshEntrances, { once: true });
 
   const nearbyObserver = new IntersectionObserver(entries => {
+    if (expanded) return;
     for (const entry of entries) {
       const preview = previews.get(entry.target);
       if (entry.isIntersecting && preview.active && !document.hidden) prepare(preview);
@@ -230,16 +482,18 @@
 
   // For tall portrait cards, measure the fraction of a screenful rather than a whole card.
   function observeViewport() {
+    if (expanded) return;
     const { navHeight, slotHeight, visibleHeight } = measureVideoViewport();
     const screenful = visibleHeight / slotHeight;
     const enter = 0.30 * screenful;
     const leave = 0.10 * screenful;
     visibleObserver?.disconnect();
     visibleObserver = new IntersectionObserver(entries => {
+      if (expanded) return;
       for (const entry of entries) {
         const preview = previews.get(entry.target);
         if (!preview.active || document.hidden) continue;
-        if (entry.intersectionRatio >= enter) {
+        if (entry.intersectionRatio >= enter || (preview.visible && entry.intersectionRatio >= leave)) {
           preview.visible = true;
           start(preview);
         } else if (entry.intersectionRatio < leave) {
@@ -254,7 +508,10 @@
   }
   section.classList.add('gallery-live');
   observeViewport();
-  const layoutObserver = new ResizeObserver(observeViewport);
+  const layoutObserver = new ResizeObserver(() => {
+    resizePreviews();
+    observeViewport();
+  });
   layoutObserver.observe(navigation);
   layoutObserver.observe(grid);
 
@@ -265,6 +522,15 @@
       const active = shown && !document.hidden;
       if (preview.active === active) continue;
       preview.active = active;
+      if (expanded) {
+        if (expanded.preview === preview) {
+          if (!active) {
+            expanded.resume = !preview.video.paused;
+            pause(preview, false);
+          } else if (expanded.resume) start(preview);
+        }
+        continue;
+      }
       if (active) {
         nearbyObserver.observe(preview.slot);
         visibleObserver.observe(preview.slot);
@@ -278,12 +544,14 @@
   }
 
   function selectCategory(value) {
+    finishPreview(false);
     category = value;
     categories.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === value)));
     gallery.hidden = value !== 'video';
     projects.hidden = value === 'video';
     items.forEach(item => item.classList.toggle('filter-hide', item.dataset.category !== value));
     updateVideos();
+    resizePreviews();
     refreshEntrances();
   }
   // Restore the same rows before the browser restores the scroll position for this entry.
@@ -295,9 +563,11 @@
     rememberView();
   }));
   filters.forEach(button => button.addEventListener('click', () => {
+    finishPreview(false);
     videoType = button.dataset.type;
     filters.forEach(filter => filter.setAttribute('aria-pressed', String(filter === button)));
     updateVideos();
+    resizePreviews();
     refreshEntrances();
     rememberView();
   }));
@@ -320,6 +590,7 @@
 
   document.addEventListener('visibilitychange', updateVideos);
   reducedMotion.addEventListener('change', () => {
+    if (expanded?.timer) finishPreview();
     for (const preview of previews.values()) {
       if (preview.intent !== 'pause') preview.intent = 'auto';
       if (reducedMotion.matches) pause(preview);
@@ -341,6 +612,7 @@
     const savedCategory = categories.find(button => button.dataset.filter === view?.category);
     selectCategory(savedCategory?.dataset.filter || linkedCategory() || 'video');
   }
+  coordinateIntro();
   restoreGallery(restoringView ? history.state?.worksGallery : null);
   if (!history.state?.worksGallery) rememberView();
 

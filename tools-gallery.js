@@ -1,5 +1,5 @@
 // Use the same fixed-nav viewport and animation frame as the section scrollspy.
-function createToolsGallery(section, scheduleUpdate, waitingForPosition) {
+function createToolsGallery(section, scheduleUpdate, waitingForPosition, readingPending) {
   if (!section || !window.ResizeObserver || !window.matchMedia) return;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   if (motion.matches) return;
@@ -42,6 +42,7 @@ function createToolsGallery(section, scheduleUpdate, waitingForPosition) {
       if (box.top >= bottom) break;
       const visible = Math.min(box.bottom, bottom) - Math.max(box.top, top);
       if (visible > 0 && visible < .18 * Math.min(box.height, bottom - top)) continue;
+      if (slot === heading && readingPending?.(section, top, bottom)) return;
 
       let delay = 0;
       if (visible > 0) {

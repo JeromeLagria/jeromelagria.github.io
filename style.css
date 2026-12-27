@@ -371,7 +371,7 @@ nav {
 }
 
 
-.content p{
+.content .home-description {
     font-family: 'Poppins', var(--text-fallback, sans-serif); /* or any font you like */
     font-size: clamp(0.8rem, 1vw + 0.5rem, 1rem); /* responsive size */
     max-width: min(68ch, 42rem);
@@ -418,7 +418,7 @@ nav {
     font-size: 0.9rem;
     font-weight: 700;
     border-radius: 5px;
-    transition: 0.2s linear;
+    transition: background-color 220ms ease-out, box-shadow 220ms ease-out, translate 220ms ease-out;
     padding: 5px 15px;
     white-space: nowrap;
     display: flex;
@@ -428,13 +428,15 @@ nav {
 }
 
 
-.content .home-cta:hover{
-    scale: 1.1;
-    color: #795c3c;
-    border: 2px solid #795c3c;
-    background-color: transparent;
-    font-weight: 700;
-    box-shadow: 0 0 40px rgb(154, 131, 101);
+@media (hover: hover) and (pointer: fine) {
+    .content .home-cta:hover {
+        background-color: #634a31;
+        box-shadow: 0 6px 14px rgba(99, 74, 49, .20);
+    }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .content .home-cta:hover { translate: 0 -2px; }
 }
 
 
@@ -445,6 +447,91 @@ nav {
   padding-top: clamp(1rem, 2vw, 1.5rem);
   padding-bottom: calc(var(--section-inset) + var(--impact-extra) / var(--page-scale));
   container: results / inline-size;
+}
+
+/* Keep existing 600 requests elsewhere on their original Poppins face. */
+@font-face {
+  font-family: 'Impact Semibold';
+  font-weight: 600;
+  font-display: swap;
+  src: url('vendor/poppins-v24/pxiByp8kv8JHgFVrLEj6Z1xlFQ.woff2') format('woff2');
+}
+
+.impact-statement {
+  position: relative;
+  max-width: var(--wide-width);
+  margin: 0 auto clamp(1.125rem, .875rem + .95vw, 1.875rem);
+  color: #795c3c;
+  font-size: clamp(1.375rem, 1.1875rem + .7vw, 2rem);
+  font-weight: 500;
+  font-synthesis: none;
+  line-height: 1.48;
+  letter-spacing: -.02em;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+@media (width < 375px) {
+  .impact-statement { font-size: clamp(1.25rem, 5.8vw, 1.375rem); }
+}
+@media (min-width: 720px) {
+  .impact-statement { color: #846745; }
+}
+@container results (min-width: 32rem) {
+  .impact-lead { display: block; }
+}
+@container results (width < 32rem) {
+  .impact-statement { max-width: 16em; }
+  .impact-lead > span { display: inline-block; max-width: 100%; }
+}
+
+.impact-outcome {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding: .1em clamp(6px, .25em, 8px);
+  border-radius: 4px;
+  font-family: 'Impact Semibold', 'Poppins', sans-serif;
+  font-weight: 600;
+  line-height: 1.12;
+}
+
+.impact-copy .impact-outcome,
+.impact-typing [data-reveal]::before {
+  color: #fffaf3;
+  background: #846745;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.restoring-view .impact-copy,
+  .impact-statement.is-animating .impact-copy { opacity: 0; }
+  .impact-typing {
+    position: absolute;
+    inset: 0;
+    white-space: pre;
+    pointer-events: none;
+    user-select: none;
+  }
+  .impact-typing::after {
+    content: "";
+    display: inline-block;
+    height: 1em;
+    width: 1px;
+    background: currentColor;
+    margin-right: -1px;
+    vertical-align: -.12em;
+  }
+  .impact-typing.cursor-off::after { visibility: hidden; }
+  /* Clip the lettering and its background together, over the typed text. */
+  .impact-typing [data-reveal]::before {
+    content: attr(data-reveal);
+    position: absolute;
+    inset: 0;
+    padding: inherit;
+    border-radius: inherit;
+    clip-path: inset(0 var(--unrevealed, 100%) 0 0);
+  }
 }
 
 .results-panels {
@@ -788,7 +875,7 @@ nav {
 .video-card.is-playing .play-icon,
 .video-card:not(.is-playing) .pause-icon { display: none; }
 
-.video-card:focus-within .preview-control,
+.video-card:focus-within .preview-control:not(.expand-control),
 .video-card.touch-controls .playback-control,
 .video-card.needs-play .playback-control,
 .sound-control[aria-pressed="true"] {
@@ -815,6 +902,100 @@ nav {
   .video-card:hover .preview-control { opacity: 1; pointer-events: auto; }
 }
 
+.expand-control {
+  inset: 0;
+  margin: auto;
+  width: 54px;
+  height: 54px;
+  transition: opacity .2s ease;
+}
+.expand-control svg { width: 26px; height: 26px; }
+.video-card:where(:has(.expand-control:not([hidden])))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgb(27 24 21 / 13%);
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+.video-card video { z-index: 0; }
+.video-card::before { z-index: 1; }
+.video-card .preview-control { z-index: 2; }
+.video-card:has(.expand-control:focus-visible)::before { opacity: 1; }
+.expand-control:focus-visible { opacity: 1; pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) {
+  .video-card:hover::before { opacity: 1; }
+}
+@media (hover: none), (pointer: coarse) {
+  .expand-control {
+    inset: 10px auto auto 10px;
+    width: 44px;
+    height: 44px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .expand-control svg { width: 21px; height: 21px; }
+}
+
+/* The root already hides scrollbars. Keep the page in flow and its scroll offset intact. */
+html.preview-open { overflow: hidden; overscroll-behavior: none; }
+.video-reveal.has-preview {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #23211f;
+}
+/* Frame the poster like the inline video without scaling the slot or its entrance. */
+.video-reveal.has-preview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--preview-poster) center / contain no-repeat;
+  transform: scale(var(--preview-scale, 1));
+}
+.video-lightbox:not([open]) { display: none; }
+.video-lightbox {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  max-width: none;
+  max-height: none;
+  /* Measurements are already in viewport pixels. */
+  zoom: calc(1 / var(--page-scale));
+  transition: opacity .28s ease-out, transform .28s ease-out;
+}
+.video-lightbox::backdrop {
+  background: rgb(27 24 21 / 82%);
+  transition: opacity .28s ease-out;
+}
+.video-lightbox.closing, .video-lightbox.closing::backdrop {
+  opacity: 0;
+  transition-duration: .2s;
+}
+.video-lightbox.closing { transform: scale(.975); }
+@starting-style {
+  .video-lightbox[open] { opacity: 0; transform: scale(.975); }
+  .video-lightbox[open]::backdrop { opacity: 0; }
+}
+.video-lightbox .video-card {
+  border-radius: 14px;
+  box-shadow: 0 12px 42px rgb(0 0 0 / 28%);
+  transition: none;
+  transform: none;
+}
+.video-lightbox video { transform: none !important; }
+.video-lightbox .preview-control { opacity: 1; pointer-events: auto; }
+.close-preview { top: 0; right: -56px; }
+@media (prefers-reduced-motion: reduce) {
+  .video-card::before, .video-lightbox, .video-lightbox::backdrop { transition: none; }
+}
+
 @media (hover: none), (any-pointer: coarse) {
   .sound-control { opacity: 1; pointer-events: auto; }
   .video-filters button { min-height: 44px; }
@@ -837,9 +1018,17 @@ nav {
     --columns: 3;
     max-width: calc(960px / var(--page-scale) + 2 * var(--gallery-gap));
   }
+
+  /* Add about 15% to the visible gap after the full grid, on the Works side only. */
+  #myworks.gallery-live:has(+ #process):has(
+    .video-gallery:not([hidden]) [data-type="all"][aria-pressed="true"]
+  ) {
+    padding-bottom: calc(1.32 * var(--section-inset));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .results-slot > div { transition: none; }
   #myworks [data-aos][data-aos] {
     opacity: 1;
     translate: none;
@@ -1181,6 +1370,9 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 #process {
   container: process / inline-size;
   padding-inline: clamp(.75rem, 4vw, 3rem);
+  /* Add space below the rail in viewport pixels, independent of body zoom. */
+  --process-extra: clamp(.875rem, min(.5rem + 2.08vw, .875rem + 1.34vw), 3rem);
+  padding-bottom: calc(var(--section-inset) + var(--process-extra) / var(--page-scale));
 }
 
 .process-timeline {
@@ -1883,7 +2075,7 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 
     .main-container .content .Typewriter {
         font-size: 1.8rem;
-        margin: 15px 0;
+        margin: 15px 0 0;
         text-align: center;
     }
 
@@ -1892,10 +2084,10 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
         display: inline-block;
     }
 
-    .main-container .content p {
+    .main-container .content .home-description {
         font-size: 1rem;
         line-height: 1.6;
-        margin: 20px auto;
+        margin: 24px auto 20px;
         max-width: 600px;
         text-align: center;
     }
@@ -1971,7 +2163,7 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 }
 
 @media (min-width: 1440px) {
-  .main-container .content p,
+  .main-container .content .home-description,
   .main-container .content a:not(.home-cta) {
     font-size: 1.1em;
   }
@@ -2020,8 +2212,9 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
   outline-offset: 2px;
   box-shadow: 0 0 0 7px #59432b;
 }
+#myworks .video-reveal:focus-within { translate: none; }
 #home [data-aos]:focus-within, nav [data-aos]:focus-within,
-#myworks .work-item[data-aos]:focus-within {
+#myworks [data-aos]:focus-within {
   opacity: 1;
   transform: none;
   pointer-events: auto;

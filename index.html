@@ -234,18 +234,16 @@
                     <img src="image.webp" width="1735" height="1735" alt="">
                 </div>
                 <div class="content">
-                    <h1 data-aos="fade-left" data-aos-duration="1000" data-aos-delay="800">Hey I'm Jerome <span></span></h1>
-                    <div class="Typewriter" data-aos="fade-right" data-aos-duration="1000" data-aos-delay="900">I'm a <span id="typed">Creative Strategist.</span></div>
-                    <div data-aos="fade-left" data-aos-duration="1000" data-aos-delay="1000">
-                      <p>
-                        I work with e-commerce brands and service-based businesses to develop creative strategies and produce advertising content. My experience covers both sides of the creative process, from researching and developing ad concepts to producing static designs and short-form videos. I also specialize in AI ad production, creating everything from UGC-style content and product demos to AI Viral Reels. My goal is simple: to create ads and strategies that help brands increase sales and scale.
-                      </p>
-                    </div>
-                    <div class="social-links" data-aos="flip-down" data-aos-duration="1000" data-aos-delay="1200">
+                    <h1 data-aos="fade-left" data-aos-duration="1000" data-aos-delay="450">Hey I'm Jerome <span></span></h1>
+                    <div class="Typewriter" data-aos="fade-right" data-aos-duration="1000" data-aos-delay="600">I'm a <span id="typed">Creative Strategist.</span></div>
+                    <p class="home-description" data-aos="fade-left" data-aos-duration="1000" data-aos-delay="750">
+                        I work with e-commerce brands and service-based businesses to develop creative strategies and produce advertising content. My experience covers both sides of the creative process, from researching and developing ad concepts to producing static designs and short-form videos. I also specialize in AI ad production, creating everything from UGC-style content and product demos to AI Viral Reels.
+                    </p>
+                    <div class="social-links" data-aos="flip-down" data-aos-duration="1000" data-aos-delay="900">
                         <a href="https://www.linkedin.com/in/jerome-lagria/" target="_blank" rel="noopener" aria-label="Jerome Lagria on LinkedIn"><i aria-hidden="true" class="fa-brands fa-linkedin"></i></a>
                         <a href="https://www.facebook.com/profile.php?id=61578779265875" target="_blank" rel="noopener" aria-label="Jerome Lagria on Facebook"><i aria-hidden="true" class="fa-brands fa-facebook"></i></a>
                         </div>
-                        <div class="btn-container" data-aos="zoom-out-left" data-aos-duration="1000" data-aos-delay="1300" style="display: flex; gap: 15px;">
+                        <div class="btn-container" data-aos="zoom-out-left" data-aos-duration="1000" data-aos-delay="1000" style="display: flex; gap: 15px;">
                             <a class="home-cta" href="https://drive.google.com/file/d/1Z4XhBP9GotksUDu4nKcqSwzfi2P6R3Am/view?usp=sharing" target="_blank" rel="noopener">View My CV</a>
                             <a class="home-cta" href="#myworks">View My Works</a>
                         </div>
@@ -253,6 +251,7 @@
                 </div>
         </section>
         <section id="results-impact" aria-label="Results &amp; Impact">
+          <p class="impact-statement"><span class="impact-copy"><span class="impact-lead">I help brands turn <span>creative ideas</span></span> into ads that drive <span class="impact-outcome">sales and growth.</span></span></p>
           <div class="results-panels">
             <div class="results-slot">
               <div class="results-clients">
@@ -274,6 +273,8 @@
           </div>
         </section>
         <script>
+        // The gallery registers this only for its first approach from Home.
+        let worksIntro;
         function observeResults() {
             if (!document.documentElement.hasAttribute('data-reveal-results')) return;
             const nav = document.querySelector('nav');
@@ -294,6 +295,7 @@
                         observer.disconnect();
                         sizes.disconnect();
                         window.removeEventListener('resize', observePanel);
+                        if (slot.lastElementChild.matches('.results-impact')) worksIntro?.trackImpact();
                     }, { rootMargin: `-${navBottom}px 0px 0px`, threshold });
                     visibility.observe(slot);
                 }
@@ -352,6 +354,11 @@
           <div class="video-reveal" data-aos="video-fade-up">
             <div class="video-card">
               <video muted loop playsinline preload="none"></video>
+              <button type="button" class="preview-control expand-control" aria-haspopup="dialog" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M15 3h6v6M21 3l-7 7M9 21H3v-6M3 21l7-7"/>
+                </svg>
+              </button>
               <button type="button" class="preview-control sound-control" aria-pressed="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M4 9h4l5-4v14l-5-4H4z"/>
@@ -369,6 +376,11 @@
           </div>
         </div>
       </template>
+      <dialog class="video-lightbox">
+        <button type="button" class="preview-control close-preview" aria-label="Close video preview" autofocus>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+        </button>
+      </dialog>
     </div>
     <div class="works-grid" id="design-projects" hidden>
  <div class="work-item filter-hide" data-category="graphic" data-aos="fade-up">
@@ -581,7 +593,7 @@
   <header class="process-heading">
     <div>
       <h2 id="process-title">My Creative Process</h2>
-      <p>Here's how I turn research and ideas into ads built for performance.</p>
+      <p>How I turn ideas into creatives.</p>
     </div>
   </header>
   <div class="process-timeline">
@@ -881,25 +893,27 @@
 </section>
 <!-- ABOUT ME SECTION -->
 <section id="about" class="about-section">
-  <div class="about-container" data-aos="fade-up" data-aos-duration="1200" data-aos-delay="100">
-    <div class="about-image">
-      <img src="image1.webp" loading="lazy" width="1414" height="2000" alt="Jerome Lagria" />
-    </div>
-    <div class="about-text">
-      <div class="about-heading">
-        <h2>About Me</h2>
-        <p>
-          I graduated with a Bachelor's degree in Information Technology, major in Database, and have always been drawn to the creative side of technology. My experience in web design and UI/UX laid the foundation for my career in creative design and advertising.
-        </p>
-        <p>
-          As I began working with different e-commerce brands, my experience expanded into creative strategy and performance advertising. I became more involved in researching competitor ads, developing creative concepts, and understanding what makes an ad effective. This also helped me develop my skills in graphic design and video editing, particularly in creating conversion-focused ad creatives.
-        </p>
-        <p>
-          With AI becoming a bigger part of the advertising industry, I've incorporated it into my creative workflow. AI ad production has since become one of my main specializations, allowing me to explore more creative concepts, speed up production, and create different ad variations for testing and scaling.
-        </p>
-        <p>
-          <strong>Always within reach, always ready. Try me and see results!</strong>
-        </p>
+  <div class="about-slot">
+    <div class="about-container" data-aos="fade-up" data-aos-duration="1200" data-aos-delay="100">
+      <div class="about-image">
+        <img src="image1.webp" loading="lazy" width="1414" height="2000" alt="Jerome Lagria" />
+      </div>
+      <div class="about-text">
+        <div class="about-heading">
+          <h2>About Me</h2>
+          <p>
+            I graduated with a Bachelor's degree in Information Technology, major in Database, and have always been drawn to the creative side of technology. My experience in web design and UI/UX laid the foundation for my career in creative design and advertising.
+          </p>
+          <p>
+            As I began working with different e-commerce brands, my experience expanded into creative strategy and performance advertising. I became more involved in researching competitor ads, developing creative concepts, and understanding what makes an ad effective. This also helped me develop my skills in graphic design and video editing, particularly in creating conversion-focused ad creatives.
+          </p>
+          <p>
+            With AI becoming a bigger part of the advertising industry, I've incorporated it into my creative workflow. AI ad production has since become one of my main specializations, allowing me to explore more creative concepts, speed up production, and create different ad variations for testing and scaling.
+          </p>
+          <p>
+            <strong>Always within reach, always ready. Try me and see results!</strong>
+          </p>
+        </div>
       </div>
     </div>
   </div>
@@ -979,12 +993,179 @@
 (() => {
     const nav = document.querySelector('nav');
     const links = nav.querySelectorAll('a[href^="#"]');
-    const sections = Array.from(nav.querySelectorAll('.links a'), link => document.getElementById(link.hash.slice(1)));
+    const sections = Array.from(nav.querySelectorAll('.links a'), link => document.getElementById(link.hash.slice(1))).filter(Boolean);
     const viewport = window.visualViewport;
+    const readingBufferFraction = 0.05;
+    const maxReadingBuffer = 64;
     let activeSection;
     let framePending = false;
+    let expertiseStarted = false;
     const updateProcess = window.createProcessTimeline?.(document.getElementById('process'), scheduleUpdate, navigationType);
-    const updateTools = window.createToolsGallery?.(document.getElementById('tools'), scheduleUpdate, restoringView || Boolean(location.hash));
+    const updateTools = window.createToolsGallery?.(
+        document.getElementById('tools'), scheduleUpdate, restoringView || Boolean(location.hash), readingPending
+    );
+    const updateContact = window.createContactReveal?.(scheduleUpdate, readingPending);
+
+    // Only check the initial entrance, when the incoming content is already eligible.
+    function readingPending(section, top, bottom) {
+        try {
+            return withinReadingRange(section, top, bottom);
+        } catch {
+            // An unavailable layout measurement must never block either entrance.
+            return false;
+        }
+    }
+    function withinReadingRange(section, top, bottom) {
+        if (!window.ResizeObserver || !window.IntersectionObserver || bottom <= top ||
+            window.scrollY + bottom >= document.documentElement.scrollHeight - 1 ||
+            section.contains(document.activeElement) || section.contains(document.getElementById(location.hash.slice(1)))) return false;
+
+        const tools = section.id === 'tools';
+        let previous = section.previousElementSibling;
+        // Skip scripts, fragment helpers and hidden nodes, but never cross visible content.
+        while (previous && (!previous.offsetHeight || getComputedStyle(previous).visibility === 'hidden')) {
+            previous = previous.previousElementSibling;
+        }
+        if (previous?.id !== (tools ? 'services' : 'about')) return false;
+
+        // Stationary slots exclude entrance transforms. The flex composition sizes
+        // About's slot to the taller column or to both stacked columns and their gap.
+        const first = tools ? previous.querySelector('.expertise-heading')?.closest('.expertise-slot')
+                            : previous.querySelector('.about-container')?.closest('.about-slot');
+        const last = tools ? previous.querySelector('.expertise-grid') : first;
+        if (!first || !last) return false;
+        const start = first.getBoundingClientRect();
+        const end = first === last ? start : last.getBoundingClientRect();
+        const height = bottom - top;
+        // Tall compositions scroll naturally. Allow one rendered pixel for rounding.
+        if (!start.height || !end.height || end.bottom <= start.top || end.bottom - start.top > height + 1) return false;
+        const buffer = Math.min(height * readingBufferFraction, maxReadingBuffer);
+        return (start.top + end.bottom) / 2 > top + height / 2 - buffer;
+    }
+
+    function createImpactStatement(statement) {
+        const source = statement?.querySelector('.impact-copy');
+        const outcome = source?.querySelector('.impact-outcome');
+        if (!outcome?.textContent || !window.requestAnimationFrame || !window.AbortController) return;
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+        if (reduced.matches || !reduced.addEventListener) return;
+
+        const lead = 100, duration = 1850, cursorHold = 350, sweep = 400;
+        const layer = document.createElement('span');
+        layer.className = 'impact-typing';
+        layer.setAttribute('aria-hidden', 'true');
+        const prefix = document.createTextNode('');
+        const emphasis = outcome.cloneNode(false);
+        layer.append(prefix);
+        const listeners = new AbortController();
+        const options = { signal: listeners.signal };
+        let frame, deadline, started, text, revealStart;
+
+        function finish() {
+            listeners.abort();
+            clearTimeout(deadline);
+            cancelAnimationFrame(frame);
+            layer.remove();
+            statement.classList.remove('is-animating');
+        }
+
+        // Read the final, balanced lines once. Only the decorative copy changes.
+        function wrappedText() {
+            const range = document.createRange();
+            const nodes = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
+            const lines = [];
+            let lastTop;
+            for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+                for (const word of node.data.matchAll(/\S+/g)) {
+                    range.setStart(node, word.index);
+                    range.setEnd(node, word.index + word[0].length);
+                    const { top, height } = range.getBoundingClientRect();
+                    if (!height) return;
+                    if (!lines.length || Math.abs(top - lastTop) > height / 2) lines.push([]);
+                    lines[lines.length - 1].push(word[0]);
+                    lastTop = top;
+                }
+            }
+            const wrapped = lines.map(line => line.join(' ')).join('\n');
+            // At extreme text sizes allow the static outcome to wrap freely.
+            if (wrapped.endsWith(outcome.textContent)) return wrapped;
+        }
+
+        function type(now) {
+            const elapsed = now - started - lead;
+            const progress = Math.min(1, Math.max(0, elapsed / duration));
+            const count = Math.floor(text.length * progress);
+            const split = text.length - outcome.textContent.length;
+            if (count !== layer.textContent.length) {
+                if (prefix.length < split) prefix.data = text.slice(0, Math.min(count, split));
+                if (count > split) {
+                    if (!emphasis.parentNode) layer.append(emphasis);
+                    emphasis.textContent = text.slice(split, count);
+                }
+            }
+            if (progress === 1) {
+                if (revealStart === undefined) {
+                    revealStart = now;
+                    emphasis.dataset.reveal = outcome.textContent;
+                }
+                const age = now - revealStart;
+                if (age >= sweep) return finish();
+                if (age >= cursorHold) layer.classList.add('cursor-off');
+                emphasis.style.setProperty('--unrevealed', 100 * (1 - age / sweep) ** 2 + '%');
+            }
+            frame = requestAnimationFrame(type);
+        }
+
+        // Leave the original text in flow and in the accessibility tree.
+        reduced.addEventListener('change', finish, options);
+        statement.classList.add('is-animating');
+
+        // A reload gets a fresh entrance at the restored position. History returns
+        // keep already visible text complete, but can still approach from Home.
+        let returning = navigationType === 'back_forward';
+        if (restoringView) {
+            window.addEventListener('pageshow', async () => {
+                await document.fonts.ready;
+                // The reading checkpoint and restoring-view flag settle in this frame.
+                requestAnimationFrame(scheduleUpdate);
+            }, { ...options, once: true });
+        }
+        return (top, bottom) => {
+            if (listeners.signal.aborted || document.documentElement.classList.contains('restoring-view')) return;
+            try {
+                const box = statement.getBoundingClientRect();
+                if (box.bottom <= top + (bottom - top) * .15 ||
+                    (started && box.top >= bottom)) return finish();
+                if (started) return;
+                if (box.top + box.height * .6 > bottom) {
+                    returning = false;
+                    return;
+                }
+                // A fragment can outlive the section the visitor has scrolled to.
+                if (document.hidden || returning ||
+                    (navigationType !== 'reload' && location.hash && location.hash !== '#home')) return finish();
+
+                // Never animate with provisional line breaks while a face is swapping.
+                if (!document.fonts.check('500 1em Poppins') ||
+                    !document.fonts.check('600 1em "Impact Semibold"')) return finish();
+                text = wrappedText();
+                if (!text) return finish();
+                statement.append(layer);
+                const width = window.innerWidth;
+                window.addEventListener('resize', () => {
+                    if (window.innerWidth !== width) finish();
+                }, options);
+                document.addEventListener('visibilitychange', finish, options);
+                window.addEventListener('pagehide', finish, options);
+                started = performance.now();
+                // One cleanup deadline also restores the full copy if frames stop.
+                deadline = setTimeout(finish, lead + duration + sweep + 100);
+                frame = requestAnimationFrame(type);
+            } catch {
+                finish();
+            }
+        };
+    }
 
     function updateCurrentSection() {
         framePending = false;
@@ -996,18 +1177,29 @@
         let current = sections[0];
 
         const atTop = window.scrollY + top <= 0;
-        if (!atTop && window.scrollY + bottom >= root.scrollHeight - 1) {
+        const atBottom = window.scrollY + bottom >= root.scrollHeight - 1;
+        if (!atTop && atBottom) {
             current = sections[sections.length - 1];
         } else if (!atTop) {
             // Section boxes and the fixed nav share viewport coordinates, including CSS zoom.
             for (const section of sections) {
-                if (section.getBoundingClientRect().top > readingLine) break;
+                const sectionTop = section.getBoundingClientRect().top;
+                if (worksIntro && section.id === 'myworks') {
+                    worksIntro.checkPosition(sectionTop, usableTop, bottom);
+                }
+                if (sectionTop > readingLine) break;
                 current = section;
             }
         }
 
-        updateProcess?.(usableTop, bottom);
+        updateStatement?.(usableTop, bottom);
+        const waitingForDelivery = updateProcess?.(usableTop, bottom);
+        if (!expertiseStarted && !waitingForDelivery) {
+            expertiseStarted = true;
+            startExpertiseReveal();
+        }
         updateTools?.(usableTop, bottom);
+        updateContact?.(usableTop, bottom, atBottom);
         if (current === activeSection) return;
         activeSection = current;
         for (const link of links) {
@@ -1025,23 +1217,58 @@
     window.addEventListener('scroll', scheduleUpdate, { passive: true, capture: true });
     window.addEventListener('resize', scheduleUpdate);
     window.addEventListener('pageshow', scheduleUpdate);
+    window.addEventListener('hashchange', scheduleUpdate);
     viewport?.addEventListener('resize', scheduleUpdate);
     viewport?.addEventListener('scroll', scheduleUpdate, { passive: true });
     const aboutEntrance = document.querySelector('#about .about-container');
-    const portraitPhone = matchMedia('(max-width: 480px) and (orientation: portrait)');
-    const homeText = document.querySelectorAll('#home h1, #home .Typewriter, #home .Typewriter + [data-aos]');
-    function updateHomeOffset() {
-        for (const element of homeText) {
-            if (portraitPhone.matches) element.dataset.aosOffset = '64';
+    const stackedHome = matchMedia('(max-width: 1024px)');
+    const shortHome = matchMedia('(max-height: 800px)');
+    // Desktop delays live in the markup. Stacked delays are local to each AOS trigger.
+    const homeEntrances = [
+        // Selector, initial stagger, delay once the visitor scrolls (ms).
+        ['h1', 250, 0],
+        ['.Typewriter', 350, 50],
+        ['.home-description', 450, 150],
+        ['.social-links', 500, 100],
+        ['.btn-container', 650, 100]
+    ].map(([selector, initial, scrolling]) => {
+        const element = document.querySelector('#home ' + selector);
+        return { element, initial, scrolling, desktop: Number(element?.dataset.aosDelay) };
+    });
+    let homeScrolled = window.scrollY > 0;
+    function updateHomeEntrance() {
+        for (const { element, initial, scrolling, desktop } of homeEntrances) {
+            if (!element) continue;
+            if (stackedHome.matches) element.dataset.aosOffset = '64';
+            // On short laptops the controls can fit without clearing the global 200px trigger.
+            else if (shortHome.matches) element.dataset.aosOffset = '80';
             else delete element.dataset.aosOffset;
+
+            const delay = homeScrolled ? scrolling : stackedHome.matches ? initial : desktop;
+            element.dataset.aosDelay = String(delay);
+            if (!element.classList.contains('aos-animate')) continue;
+            // CSS delay changes alone cannot shorten an already queued transition.
+            // Skip only excess waiting time, leaving the full fade or flip intact.
+            for (const animation of element.getAnimations?.() ?? []) {
+                if (!animation.transitionProperty) continue;
+                const skipTo = animation.effect.getTiming().delay - delay;
+                if (animation.currentTime < skipTo) animation.currentTime = skipTo;
+            }
         }
     }
-    updateHomeOffset();
-    portraitPhone.addEventListener('change', () => {
-        updateHomeOffset();
+    updateHomeEntrance();
+    window.addEventListener('scroll', () => {
+        homeScrolled = true;
+        if (stackedHome.matches || shortHome.matches) updateHomeEntrance();
+    }, { once: true, passive: true });
+    function refreshHomeEntrance() {
+        updateHomeEntrance();
         if (document.body.classList.contains('aos-live')) AOS.refresh();
-    });
+    }
+    stackedHome.addEventListener('change', refreshHomeEntrance);
+    shortHome.addEventListener('change', refreshHomeEntrance);
     function updateAboutOffset() {
+        if (!aboutEntrance) return;
         // AOS tests unscaled document offsets against the scaled window scroll position.
         const scale = parseFloat(getComputedStyle(document.body).zoom) || 1;
         const offset = String(Math.round(200 + aboutEntrance.offsetTop * (scale - 1)));
@@ -1059,6 +1286,7 @@
         layoutObserver.observe(document.getElementById('results-impact'));
         sections.forEach(section => layoutObserver.observe(section, { box: 'border-box' }));
     }
+    const updateStatement = createImpactStatement(document.querySelector('.impact-statement'));
     updateCurrentSection();
 
     const worksCTA = document.querySelector('.home-cta[href="#myworks"]');
@@ -1068,27 +1296,29 @@
                 event.shiftKey || event.altKey) return;
             event.preventDefault();
             clearReadingClearance();
+            if (link.hash === '#myworks') worksIntro?.release();
             if (location.hash !== link.hash) {
                 const next = { ...history.state };
                 delete next.readingPosition;
                 delete next.worksFragment;
                 history.pushState(next, '', link.hash);
             }
-            document.getElementById(link.hash.slice(1)).scrollIntoView({
+            document.getElementById(link.hash.slice(1))?.scrollIntoView({
                 behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
             });
         });
     }
 })();
-</script>
 
-<script src="works-gallery.js" onerror="delete document.documentElement.dataset.worksEntry"></script>
-
-<script>
-(() => {
+// Observe all slots together so a waiting heading keeps its lead over the cards.
+function startExpertiseReveal() {
     if (!document.documentElement.hasAttribute('data-reveal-expertise')) return;
     const section = document.getElementById('services');
-    const grid = section.querySelector('.expertise-grid');
+    const grid = section?.querySelector('.expertise-grid');
+    if (!grid) {
+        document.documentElement.removeAttribute('data-reveal-expertise');
+        return;
+    }
     const heading = section.querySelector('.expertise-slot');
     const nav = document.querySelector('nav');
     const pending = new Set(section.querySelectorAll('.expertise-slot'));
@@ -1097,7 +1327,7 @@
     // Use visible card geometry; gallery filters and body zoom can change document offsets.
     function reveal(entries, source) {
         if (source !== observer) return;
-        const paired = grid.children[0].offsetTop === grid.children[1].offsetTop;
+        const paired = grid.children.length > 1 && grid.children[0].offsetTop === grid.children[1].offsetTop;
         let delay = 0;
         for (const entry of entries) {
             if (!entry.isIntersecting || entry.intersectionRatio < source.thresholds[0]) continue;
@@ -1126,7 +1356,7 @@
         window.addEventListener('resize', observeSlots);
         observeSlots();
     }
-    if (restoringView || location.hash) {
+    if (document.readyState !== 'complete' && (restoringView || location.hash)) {
         window.addEventListener('pageshow', async () => {
             await document.fonts.ready;
             requestAnimationFrame(start);
@@ -1134,8 +1364,10 @@
     } else {
         start();
     }
-})();
+}
 </script>
+
+<script src="works-gallery.js" onerror="delete document.documentElement.dataset.worksEntry"></script>
 
 
 

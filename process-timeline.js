@@ -8,6 +8,7 @@ function createProcessTimeline(section, scheduleUpdate, navigationType) {
   const structure = timeline.querySelector('.process-structure');
   const line = timeline.querySelector('.process-progress');
   const steps = Array.from(timeline.querySelectorAll('.process-step'));
+  const delivery = steps[steps.length - 1];
   const marks = structure?.querySelectorAll('.process-mark');
   if (marks?.length !== steps.length) return;
   const sharesGridRows = CSS.supports('grid-template-rows', 'subgrid');
@@ -19,6 +20,23 @@ function createProcessTimeline(section, scheduleUpdate, navigationType) {
   let settleHistory = navigationType === 'back_forward';
   let reloadEntry = navigationType === 'reload';
   let waitingForPosition = reloadEntry || settleHistory;
+  let deliveryEntering = false;
+
+  function trackDelivery() {
+    const card = delivery.querySelector('.process-card');
+    const entrance = card.getAnimations?.().find(animation => animation.animationName === 'process-fade-up');
+    if (!entrance?.finished) return;
+    deliveryEntering = true;
+    function finish() {
+      clearTimeout(fallback);
+      if (!deliveryEntering) return;
+      deliveryEntering = false;
+      scheduleUpdate();
+    }
+    // A cancelled or stalled animation must never block the next section.
+    const fallback = setTimeout(finish, 1200);
+    entrance.finished.then(finish, finish);
+  }
 
   function invalidate() {
     geometry = null;
@@ -53,6 +71,7 @@ function createProcessTimeline(section, scheduleUpdate, navigationType) {
     if (animate) {
       if (delay > 0) slot.style.setProperty('--process-delay', delay + 'ms');
       slot.classList.add('with-entrance');
+      if (slot === delivery) trackDelivery();
     }
   }
 
@@ -133,7 +152,7 @@ function createProcessTimeline(section, scheduleUpdate, navigationType) {
     }
 
     if (!section.classList.contains('process-live')) section.classList.add('process-live');
-    if (waitingForPosition) return;
+    if (waitingForPosition) return true;
 
     function visibleHeight(bounds) {
       return Math.max(0, Math.min(bottom, bounds.bottom) - Math.max(top, bounds.top));
@@ -170,5 +189,11 @@ function createProcessTimeline(section, scheduleUpdate, navigationType) {
     }
     reloadEntry = false;
     settleHistory = false;
+
+    // Defer Expertise only while approaching or reading the final card.
+    // Jumps past it and fast scrolling clear the wait in this same frame.
+    const last = geometry.rows[steps.length - 1];
+    return last.bottom > top + .10 * (bottom - top) &&
+      (deliveryEntering || !delivery.classList.contains('is-revealed'));
   };
 }
