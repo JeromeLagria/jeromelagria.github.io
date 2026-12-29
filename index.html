@@ -6,6 +6,7 @@
     <script>
         const navigationType = performance.getEntriesByType('navigation')[0]?.type;
         const restoringView = navigationType === 'reload' || navigationType === 'back_forward';
+        const worksAliases = { '#myworks-static': 'graphic', '#myworks-web': 'web' };
         if (location.hash && location.hash !== '#home') document.documentElement.classList.add('fragment-entry');
         // An exact fragment can win over the browser's saved offset during reload.
         // Consume only the departing document's checkpoint for this history entry.
@@ -128,7 +129,7 @@
         }
         if (navigationType === 'reload') {
             document.documentElement.dataset.worksEntry = 'reload';
-        } else if (location.hash.split('?')[0] === '#myworks') {
+        } else if (worksAliases[location.hash] || location.hash.split('?')[0] === '#myworks') {
             document.documentElement.dataset.worksEntry = restoringView ? 'restore' : 'anchor';
         }
     </script>
@@ -327,23 +328,41 @@
     </ul>
     <div class="works-filter" role="group" aria-label="Work categories"
          data-aos="fade-up">
+      <!-- Each pair is ordered rear left, then front right. -->
       <button type="button" class="filter-btn" data-filter="video" aria-pressed="true" aria-controls="video-ads">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 17-4 1 5-17 4zM7 6l4 4m2-5 4 4M4 12h17v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>
-        <span>Video Ads</span>
+        <span class="category-preview" aria-hidden="true">
+          <img data-src="img/video-posters/1_Viral.webp" width="540" height="957" alt="">
+          <img data-src="img/video-posters/1_UGC_Podcast.webp" width="540" height="960" alt="">
+        </span>
+        <span class="category-copy">
+          <span class="category-title">Video Ads</span>
+          <span class="category-count" data-unit="video"></span>
+        </span>
       </button>
       <button type="button" class="filter-btn" data-filter="graphic" aria-pressed="false" aria-controls="design-projects">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9" r="1.5"/><path d="m3 17 5-4.5 3.5 3 4.5-5 5 5"/></svg>
-        <span>Static Ads</span>
+        <span class="category-preview" aria-hidden="true">
+          <img data-src="img/category-previews/Graphic7.webp" width="192" height="192" alt="">
+          <img data-src="img/category-previews/Graphic1.webp" width="192" height="238" alt="">
+        </span>
+        <span class="category-copy">
+          <span class="category-title">Static Ads</span>
+          <span class="category-count" data-unit="ad"></span>
+        </span>
       </button>
       <button type="button" class="filter-btn" data-filter="web" aria-pressed="false" aria-controls="design-projects">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M3 9h18M9 9v11m-3-13.5h.01m2.5 0h.01"/></svg>
-        <span>Web &amp; UI/UX</span>
+        <span class="category-preview" aria-hidden="true">
+          <img data-src="img/category-previews/port4.webp" width="192" height="137" alt="">
+          <img data-src="img/category-previews/port1.webp" width="192" height="160" alt="">
+        </span>
+        <span class="category-copy">
+          <span class="category-title">Web &amp; UI/UX</span>
+          <span class="category-count" data-unit="project"></span>
+        </span>
       </button>
     </div>
     <div id="video-ads" class="video-gallery">
-      <div class="video-filters" role="group" aria-labelledby="video-type-label"
+      <div class="video-filters" role="group" aria-label="Video type"
            data-aos="fade-up">
-        <span id="video-type-label">Video Type:</span>
         <button type="button" data-type="all" aria-pressed="true">All Videos</button>
         <button type="button" data-type="ugc" aria-pressed="false">UGC-Style</button>
         <button type="button" data-type="viral" aria-pressed="false">Viral Reels</button>
@@ -382,6 +401,12 @@
         </button>
       </dialog>
     </div>
+    <dialog class="image-lightbox">
+      <button type="button" class="preview-control close-preview" aria-label="Close image preview" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+      </button>
+      <p role="status"></p>
+    </dialog>
     <div class="works-grid" id="design-projects" hidden>
  <div class="work-item filter-hide" data-category="graphic" data-aos="fade-up">
     <img loading="lazy" src="img/Graphic1.webp" alt="Black work shoe on an orange and black ad with protection and comfort feature callouts">
@@ -437,16 +462,16 @@
     </div>
   </div>
   <!-- Hidden items -->
-  <div class="work-item filter-hide hidden" data-category="graphic" data-aos="fade-up">
+  <div class="work-item filter-hide hidden" data-category="graphic">
     <img loading="lazy" src="img/Graphic7.webp" alt="Hand holding a wellness supplement jar outdoors with a promotional offer">
     <div class="work-info">
       <h3>Wellness Lifestyle Ad</h3>
       <a aria-label="Open Wellness Lifestyle Ad" href="https://canva.link/yzkkn1llzfkvuq6" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
-    </div> 
+    </div>
   </div>
 
-  <div class="work-item filter-hide hidden" data-category="graphic" data-aos="fade-up">
+  <div class="work-item filter-hide hidden" data-category="graphic">
     <img loading="lazy" src="img/Graphic8.webp" alt="Wellness supplement jar beside an iced drink and fruit with product benefit callouts">
     <div class="work-info">
       <h3>Wellness Product Benefits Ad</h3>
@@ -455,7 +480,7 @@
     </div>
   </div>
 
-  <div class="work-item filter-hide hidden" data-category="graphic" data-aos="fade-up">
+  <div class="work-item filter-hide hidden" data-category="graphic">
     <img loading="lazy" src="img/Graphic9.webp" alt="Two wellness supplement jars with a buy-one-get-one offer and free gifts promotion">
     <div class="work-info">
       <h3>Wellness Bundle Promotion</h3>
@@ -464,7 +489,7 @@
     </div>
   </div>
 
-    <div class="work-item filter-hide hidden" data-category="graphic" data-aos="fade-up">
+    <div class="work-item filter-hide hidden" data-category="graphic">
     <img loading="lazy" src="img/Graphic10.webp" alt="Car-inspired pendant necklaces on a dark background with product value callouts">
     <div class="work-info">
       <h3>Automotive Jewelry Value Ad</h3>
@@ -473,7 +498,7 @@
     </div>
   </div>
 
-    <div class="work-item filter-hide hidden" data-category="graphic" data-aos="fade-up">
+    <div class="work-item filter-hide hidden" data-category="graphic">
     <img loading="lazy" src="img/Graphic11.webp" alt="Gold and silver car-inspired pendants above a myth-versus-fact comparison">
     <div class="work-info">
       <h3>Jewelry Myth vs. Fact Ad</h3>
@@ -482,7 +507,7 @@
     </div>
   </div>
 
-    <div class="work-item filter-hide hidden" data-category="graphic" data-aos="fade-up">
+    <div class="work-item filter-hide hidden" data-category="graphic">
     <img loading="lazy" src="img/Graphic12.webp" alt="Side-by-side brown and silver chains with anti-rust, sweat-resistant, and waterproof callouts">
     <div class="work-info">
       <h3>Jewelry Durability Comparison</h3>
@@ -554,7 +579,7 @@
       </div>
 
         <!-- Hidden items -->
-  <div class="work-item hidden" data-category="web" data-aos="fade-up">
+  <div class="work-item hidden" data-category="web">
     <img loading="lazy" src="img/port7.png" alt="Heating and air conditioning service website with a technician photo and booking options">
     <div class="work-info">
       <h3>UI UX Co-designer of 24hvacservices</h3>
@@ -563,7 +588,7 @@
         </div>
       </div>
 
-  <div class="work-item hidden" data-category="web" data-aos="fade-up">
+  <div class="work-item hidden" data-category="web">
     <img loading="lazy" src="img/port8.png" alt="Metadvanced Facebook cover promoting marketing services with social platform icons">
     <div class="work-info">
       <h3>Metadvanced Facebook Cover</h3>
@@ -572,7 +597,7 @@
         </div>
       </div>
 
-  <div class="work-item hidden" data-category="web" data-aos="fade-up">
+  <div class="work-item hidden" data-category="web">
     <img loading="lazy" src="img/port9.png" alt="FRIV gaming website redesign with purple navigation and a grid of game thumbnails">
     <div class="work-info">
       <h3>FRIV Revamp</h3>
@@ -583,8 +608,14 @@
 
 <!-- Show More button -->
 <div class="show-more-container">
-  <button id="showMoreBtn" data-aos="fade-up">Show More</button>
-  <button id="showLessBtn" data-aos="fade-up" hidden>Show Less</button>
+  <button id="showMoreBtn" type="button" aria-controls="design-projects" aria-expanded="false" data-aos="fade-up">
+    Show More
+    <span aria-hidden="true"><svg viewBox="0 0 18 18"><path d="m4 6.5 5 5 5-5"/></svg></span>
+  </button>
+  <button id="showLessBtn" type="button" aria-controls="design-projects" aria-expanded="true" hidden>
+    Show Less
+    <span aria-hidden="true"><svg viewBox="0 0 18 18"><path d="m4 11.5 5-5 5 5"/></svg></span>
+  </button>
 </div>
     </div>
   </div>

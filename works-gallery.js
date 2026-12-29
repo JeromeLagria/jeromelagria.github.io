@@ -6,7 +6,8 @@
   const grid = gallery.querySelector('.video-grid');
   const template = gallery.querySelector('template');
   const projects = section.querySelector('.works-grid');
-  const categories = [...section.querySelectorAll('[data-filter]')];
+  const categoryNav = section.querySelector('.works-filter');
+  const categories = [...categoryNav.querySelectorAll('[data-filter]')];
   const filters = [...gallery.querySelectorAll('[data-type]')];
   const items = [...projects.querySelectorAll('.work-item')];
   const extraItems = items.filter(item => item.classList.contains('hidden'));
@@ -14,6 +15,29 @@
   const less = section.querySelector('#showLessBtn');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const root = document.documentElement;
+
+  // Hybrid devices can report :hover after a tap. Use the actual input over the grid.
+  function trackPointer(event) {
+    if (projects.dataset.pointer !== event.pointerType) projects.dataset.pointer = event.pointerType;
+  }
+  projects.addEventListener('pointermove', trackPointer);
+  projects.addEventListener('pointerdown', trackPointer);
+  projects.addEventListener('pointerover', event => {
+    // Removing the modal can expose a stationary mouse after a touch dismissal.
+    if (event.pointerType !== 'mouse' || !projects.dataset.pointer) trackPointer(event);
+    const item = event.target.closest('.work-item');
+    if (item && !item.contains(event.relatedTarget)) item.classList.remove('caption-dismissed');
+  });
+  projects.addEventListener('focusin', event => {
+    event.target.closest('.work-item')?.classList.remove('caption-dismissed');
+  });
+  // A hovered caption can cover artwork even when focus is outside the gallery.
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || imagePreview || expanded || projects.hidden) return;
+    projects.querySelectorAll('.work-item:hover, .work-item:focus-within').forEach(item => {
+      item.classList.add('caption-dismissed');
+    });
+  });
 
   const maxExpandedHeight = 1080;
   const maxUpscale = 1.5;
@@ -31,13 +55,132 @@
     ['3_Viral',        'viral', 'Viral reel 3, do not show this to a founder', false, 608, 1080, 1.006],
     ['4_Viral',        'viral', 'Viral reel 4, weekend startup idea', false, 778, 1080, 1.012],
   ];
+  // Count the full collections before revealing the enhanced controls.
+  for (const button of categories) {
+    const key = button.dataset.filter;
+    const total = key === 'video' ? catalogue.length : items.filter(item => item.dataset.category === key).length;
+    const count = button.querySelector('.category-count');
+    count.textContent = total + ' ' + count.dataset.unit + (total === 1 ? '' : 's');
+  }
+
   const dialog = gallery.querySelector('.video-lightbox');
   const closeButton = dialog.querySelector('.close-preview');
+  const imageDialog = section.querySelector('.image-lightbox');
+  const imageClose = imageDialog.querySelector('.close-preview');
+  const imageStatus = imageDialog.querySelector('[role="status"]');
+  let imagePreview = null;
   let expanded = null;
   const previews = new Map();
   let category = 'video';
   let videoType = 'all';
   let visibleObserver;
+
+  if (imageDialog.showModal) {
+    const arrows = template.content.querySelector('.expand-control svg');
+    for (const item of items) {
+      const thumbnail = item.querySelector('img');
+      const title = item.querySelector('h3').textContent;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'image-expand';
+      button.setAttribute('aria-label', 'Expand ' + title);
+      button.setAttribute('aria-haspopup', 'dialog');
+      const cue = document.createElement('span');
+      cue.className = 'preview-control image-cue';
+      cue.append(arrows.cloneNode(true));
+      button.append(cue);
+      thumbnail.after(button);
+
+      // Keep native scrolling, pinch zoom and keyboard activation. Ignore clicks
+      // synthesized after a drag, even if the pointer returns to its start.
+      let origin;
+      button.addEventListener('pointerdown', event => {
+        origin = { x: event.clientX, y: event.clientY };
+      });
+      button.addEventListener('pointermove', event => {
+        if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 10) origin = null;
+      });
+      button.addEventListener('pointercancel', () => { origin = null; });
+      button.addEventListener('click', event => {
+        if (!event.detail || origin) openImage(button, thumbnail, title);
+        origin = null;
+      });
+    }
+  }
+
+  async function openImage(button, thumbnail, title) {
+    if (imagePreview || expanded || !button.getClientRects().length) return;
+    const y = window.scrollY;
+    imageDialog.setAttribute('aria-label', 'Image preview: ' + title);
+    imageDialog.showModal();
+    const image = new Image();
+    image.alt = thumbnail.alt;
+    imagePreview = { button, image, y };
+    window.scrollTo({ top: y, behavior: 'instant' });
+    root.classList.add('preview-open');
+    imageClose.focus({ preventScroll: true });
+    imageStatus.textContent = 'Loading image…';
+    image.src = thumbnail.currentSrc || thumbnail.src;
+    try {
+      await image.decode();
+      // A slow decode may finish during the exit fade or after another selection.
+      if (imagePreview?.image !== image || imagePreview.timer) return;
+      imageStatus.textContent = '';
+      imageDialog.append(image);
+    } catch {
+      if (imagePreview?.image === image && !imagePreview.timer) {
+        imageStatus.textContent = 'Unable to load this image.';
+      }
+    }
+  }
+
+  function finishImage(restore = true) {
+    if (!imagePreview) return;
+    const { button, image, y, timer } = imagePreview;
+    imagePreview = null;
+    clearTimeout(timer);
+    imageDialog.close();
+    imageDialog.classList.remove('closing');
+    image.remove();
+    image.removeAttribute('src');
+    imageStatus.textContent = '';
+    root.classList.remove('preview-open');
+    if (restore) {
+      const target = button.getClientRects().length && !button.disabled
+        ? button : categoryNav.querySelector('[aria-pressed="true"]');
+      target.focus({ preventScroll: true });
+      if (window.scrollY !== y) window.scrollTo({ top: y, behavior: 'instant' });
+    }
+  }
+
+  function closeImage() {
+    if (!imagePreview || imagePreview.timer) return;
+    if (reducedMotion.matches || document.hidden) return finishImage();
+    imageDialog.classList.add('closing');
+    imagePreview.timer = setTimeout(finishImage, 210);
+  }
+
+  imageClose.addEventListener('click', closeImage);
+  imageDialog.addEventListener('close', () => {
+    if (!imageDialog.open) finishImage();
+  });
+  imageDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    closeImage();
+  });
+  imageDialog.addEventListener('pointerdown', event => {
+    trackPointer(event);
+    if (imagePreview) imagePreview.outside = event.target === imageDialog;
+  });
+  imageDialog.addEventListener('click', event => {
+    if (event.target === imageDialog && imagePreview?.outside) closeImage();
+  });
+  imageDialog.addEventListener('keydown', event => {
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      imageClose.focus({ preventScroll: true });
+    }
+  });
 
   function refreshControls(preview) {
     const { card, video, sound, playback, name, intent, blocked } = preview;
@@ -229,7 +372,7 @@
   }
 
   function openPreview(preview) {
-    if (expanded || !preview.active) return;
+    if (imagePreview || expanded || !preview.active) return;
     const size = expansionSize(preview);
     if (!size) return;
     const y = window.scrollY;
@@ -280,6 +423,7 @@
       if (window.scrollY !== y) window.scrollTo({ top: y, behavior: 'instant' });
     }
     observeViewport();
+    if (categoryNav.querySelector('[data-src]')) nearbyObserver.observe(categoryNav);
     for (const other of previews.values()) {
       if (other.active) nearbyObserver.observe(other.slot);
     }
@@ -319,7 +463,10 @@
     }
   });
   for (const event of ['popstate', 'hashchange', 'pagehide']) {
-    window.addEventListener(event, () => finishPreview(false));
+    window.addEventListener(event, () => {
+      finishImage(false);
+      finishPreview(false);
+    });
   }
   window.visualViewport?.addEventListener('resize', resizePreviews);
   window.addEventListener('resize', resizePreviews);
@@ -337,6 +484,7 @@
   let headingEligibleAt = Infinity;
   const precedingGroup = new Map();
   const entranceStarts = new Map();
+
   document.addEventListener('aos:in', ({ detail: element }) => {
     if (!precedingGroup.has(element) || entranceStarts.has(element)) return;
     const now = performance.now();
@@ -375,6 +523,8 @@
         precedingGroup.set(element, lastGroup);
         lastGroup = element;
         offset = Math.min(videoOffset, 0.25 * element.offsetHeight * zoom);
+      } else if (element === more) {
+        offset = 50; // Trigger near the viewport edge, before applying body zoom compensation.
       } else if (zoom === 1) {
         element.removeAttribute('data-aos-offset');
         continue;
@@ -403,7 +553,7 @@
     const target = location.hash && document.getElementById(location.hash.slice(1).split('?')[0]);
     if (!impact?.getAnimations || !root.hasAttribute('data-reveal-results') ||
         !document.body.classList.contains('aos-live') || reducedMotion.matches ||
-        (target && section.contains(target)) || navigationType === 'back_forward') return;
+        worksAliases[location.hash] || (target && section.contains(target)) || navigationType === 'back_forward') return;
 
     const rest = 100;
     const maxWait = 400;
@@ -475,6 +625,17 @@
   const nearbyObserver = new IntersectionObserver(entries => {
     if (expanded) return;
     for (const entry of entries) {
+      // Native lazy loading can fetch these posters while the visitor is still on Home.
+      if (entry.target === categoryNav) {
+        if (entry.isIntersecting) {
+          nearbyObserver.unobserve(categoryNav);
+          for (const image of categoryNav.querySelectorAll('img[data-src]')) {
+            image.src = image.dataset.src;
+            delete image.dataset.src;
+          }
+        }
+        continue;
+      }
       const preview = previews.get(entry.target);
       if (entry.isIntersecting && preview.active && !document.hidden) prepare(preview);
     }
@@ -507,6 +668,7 @@
     }
   }
   section.classList.add('gallery-live');
+  nearbyObserver.observe(categoryNav);
   observeViewport();
   const layoutObserver = new ResizeObserver(() => {
     resizePreviews();
@@ -544,6 +706,7 @@
   }
 
   function selectCategory(value) {
+    finishImage(false);
     finishPreview(false);
     category = value;
     categories.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.filter === value)));
@@ -588,8 +751,12 @@
   more.addEventListener('click', () => expandProjects(true));
   less.addEventListener('click', () => expandProjects(false));
 
-  document.addEventListener('visibilitychange', updateVideos);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && imagePreview?.timer) finishImage();
+    updateVideos();
+  });
   reducedMotion.addEventListener('change', () => {
+    if (imagePreview?.timer) finishImage();
     if (expanded?.timer) finishPreview();
     for (const preview of previews.values()) {
       if (preview.intent !== 'pause') preview.intent = 'auto';
@@ -600,24 +767,29 @@
   });
 
   function linkedCategory() {
+    if (worksAliases[location.hash]) return worksAliases[location.hash];
     const [anchor, query] = location.hash.split('?');
     if (anchor !== '#myworks') return;
     const value = new URLSearchParams(query).get('filter');
     return categories.find(button => button.dataset.filter === value)?.dataset.filter;
   }
   function restoreGallery(view) {
+    // Let the existing entrance measurements settle the restored selection without travel.
+    categoryNav.classList.remove('transitions-ready');
     videoType = filters.find(button => button.dataset.type === view?.videoType)?.dataset.type || 'all';
     filters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.type === videoType)));
     setExpanded(view?.expanded === true);
     const savedCategory = categories.find(button => button.dataset.filter === view?.category);
     selectCategory(savedCategory?.dataset.filter || linkedCategory() || 'video');
+    categoryNav.classList.add('transitions-ready');
   }
   coordinateIntro();
   restoreGallery(restoringView ? history.state?.worksGallery : null);
   if (!history.state?.worksGallery) rememberView();
 
   function scrollToLinkedCategory(behavior) {
-    if (!location.hash.startsWith('#myworks?') || history.state?.worksFragment === location.hash) return;
+    if (!worksAliases[location.hash] && !location.hash.startsWith('#myworks?')) return;
+    if (history.state?.worksFragment === location.hash) return;
     // A return to this history entry should use the browser's saved scroll position.
     history.replaceState({ ...history.state, worksFragment: location.hash }, '');
     section.scrollIntoView({ behavior });
