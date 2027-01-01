@@ -4,6 +4,7 @@
   const section = document.getElementById('myworks');
   const gallery = section.querySelector('.video-gallery');
   const grid = gallery.querySelector('.video-grid');
+  const shortcuts = gallery.querySelector('.category-shortcuts');
   const template = gallery.querySelector('template');
   const projects = section.querySelector('.works-grid');
   const categoryNav = section.querySelector('.works-filter');
@@ -30,6 +31,52 @@
   });
   projects.addEventListener('focusin', event => {
     event.target.closest('.work-item')?.classList.remove('caption-dismissed');
+  });
+  // Even without a focus jump, a rising target can travel past a held pointer.
+  // Pause only the motion carrying that control. Leave activation to the browser.
+  section.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    const control = event.target.closest('button, a, video');
+    const entrance = control?.closest('#showMoreBtn, .work-item, .works-filter, .category-shortcuts, .video-filters, .video-reveal');
+    if (!entrance?.classList.contains('aos-animate')) return;
+    // Both the wrapper's rise and the card's hover lift can move a video button.
+    const video = entrance.classList.contains('video-reveal');
+    const movements = entrance.getAnimations?.({ subtree: video }).filter(animation => {
+      if (animation.playState !== 'running') return false;
+      const target = animation.effect?.target;
+      if (target === entrance) return animation.transitionProperty === (video ? 'translate' : 'transform');
+      return video && target?.classList.contains('video-card') && animation.transitionProperty === 'transform';
+    });
+    if (!movements?.length) return;
+    // Settle the pause at this frame, even if the next paint is late.
+    for (const travel of movements) {
+      const position = travel.currentTime;
+      travel.pause();
+      travel.currentTime = position;
+    }
+    const press = new AbortController();
+    const release = end => {
+      if (end.pointerId != null && end.pointerId !== event.pointerId) return;
+      press.abort();
+      for (const travel of movements) {
+        if (travel.playState === 'paused') travel.play();
+      }
+    };
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'dragstart']) {
+      control.addEventListener(type, release, { signal: press.signal });
+    }
+    window.addEventListener('blur', release, { signal: press.signal });
+    if (video) {
+      // A hidden row cancels its transition. A release outside the player can
+      // also bypass the original control after a resize or focus change.
+      const options = { signal: press.signal };
+      for (const travel of movements) travel.addEventListener('cancel', release, options);
+      control.addEventListener('blur', release, options);
+      document.addEventListener('visibilitychange', release, options);
+      for (const type of ['pointerup', 'pointercancel', 'resize', 'scroll', 'pagehide']) {
+        window.addEventListener(type, release, options);
+      }
+    }
   });
   // A hovered caption can cover artwork even when focus is outside the gallery.
   document.addEventListener('keydown', event => {
@@ -68,12 +115,95 @@
   const imageDialog = section.querySelector('.image-lightbox');
   const imageClose = imageDialog.querySelector('.close-preview');
   const imageStatus = imageDialog.querySelector('[role="status"]');
+  const imageStage = imageDialog.querySelector('.image-stage');
+  const imageRetry = imageDialog.querySelector('.image-feedback button');
   let imagePreview = null;
   let expanded = null;
   const previews = new Map();
   let category = 'video';
   let videoType = 'all';
   let visibleObserver;
+
+  // Native lazy loading can fetch all six ads on a phone. Bound initial
+  // requests to the visible area and a short lead in that layout only.
+  const singleColumn = matchMedia('(max-width: 640px)');
+  const mouseHover = matchMedia('(any-hover: hover)');
+  const adObserver = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting, boundingClientRect } of entries) {
+      if (!isIntersecting || category !== 'graphic' || target.classList.contains('hidden')) continue;
+      const img = target.querySelector('img');
+      if (target === items[0] && boundingClientRect.top < innerHeight && boundingClientRect.bottom > 0) {
+        img.fetchPriority = 'high';
+      }
+      requestPreview(img);
+    }
+  }, { rootMargin: navigator.connection?.saveData ? '0px' : '140px 0px' });
+
+  function requestPreview(img) {
+    adObserver.unobserve(img.parentElement);
+    const set = img.dataset.srcset;
+    // At large card sizes keep the finer shoe texture even on 1x displays.
+    const sources = img.classList.contains('large-detail') ? set.slice(set.indexOf(', ') + 2) : set;
+    if (img.srcset !== sources) img.srcset = sources;
+    if (!img.hasAttribute('src')) img.src = set.split(' ')[0];
+  }
+
+  function sizeArtwork() {
+    if (projects.hidden) return;
+    const reserve = mouseHover.matches && !reducedMotion.matches ? 1.06 : 1;
+    const bounded = category === 'graphic' && singleColumn.matches;
+    // Read resting card boxes before writing. They include body zoom and
+    // exclude the image hover transform. The browser handles DPR.
+    const frames = items.filter(item => item.dataset.category === category &&
+      !item.classList.contains('hidden')).map(item => [item, item.getBoundingClientRect()]);
+    for (const [item, box] of frames) {
+      if (!box.width || !box.height) continue;
+      const img = item.querySelector('img');
+      const ratio = img.getAttribute('width') / img.getAttribute('height');
+      const sizes = Math.ceil(Math.max(box.width, box.height * ratio) * reserve) + 'px';
+      if (img.sizes !== sizes) img.sizes = sizes;
+      if (img.hasAttribute('data-fine-detail')) {
+        img.classList.toggle('large-detail', box.width >= 460 && box.height >= 300);
+      }
+      if (bounded && !img.srcset) adObserver.observe(item);
+      else requestPreview(img);
+    }
+  }
+
+  for (const item of items) {
+    const img = item.querySelector('img');
+    // Retain the HTML fallback without racing the enhanced source selection.
+    img.removeAttribute('src');
+    item.classList.add('preview-pending');
+    img.addEventListener('load', () => {
+      if (!img.naturalWidth) return;
+      item.classList.remove('preview-pending', 'preview-error');
+      item.querySelector('.retry-preview')?.remove();
+      if (imagePreview?.thumbnail === img) showTemporaryImage(imagePreview);
+    });
+    img.addEventListener('error', () => {
+      if (!img.srcset || !img.complete || img.naturalWidth || item.querySelector('.retry-preview')) return;
+      item.classList.add('preview-error');
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'retry-preview';
+      retry.textContent = 'Retry preview';
+      retry.setAttribute('aria-label', 'Retry preview: ' + item.querySelector('h3').textContent);
+      retry.addEventListener('click', () => {
+        item.querySelector('.image-expand, .work-info a').focus({ preventScroll: true });
+        retry.remove();
+        item.classList.remove('preview-error');
+        item.classList.add('preview-pending');
+        img.removeAttribute('src');
+        img.removeAttribute('srcset');
+        requestPreview(img);
+      });
+      item.append(retry);
+    });
+  }
+  mouseHover.addEventListener('change', sizeArtwork);
+  reducedMotion.addEventListener('change', sizeArtwork);
+  window.addEventListener('resize', sizeArtwork);
 
   if (imageDialog.showModal) {
     const arrows = template.content.querySelector('.expand-control svg');
@@ -108,31 +238,57 @@
     }
   }
 
-  async function openImage(button, thumbnail, title) {
+  function openImage(button, thumbnail, title) {
     if (imagePreview || expanded || !button.getClientRects().length) return;
     const y = window.scrollY;
     imageDialog.setAttribute('aria-label', 'Image preview: ' + title);
+    const width = thumbnail.getAttribute('width');
+    const height = thumbnail.getAttribute('height');
+    imageStage.style.setProperty('--native-width', width + 'px');
+    imageStage.style.setProperty('--ratio', width / height);
+    imagePreview = { button, thumbnail, y };
     imageDialog.showModal();
-    const image = new Image();
-    image.alt = thumbnail.alt;
-    imagePreview = { button, image, y };
     window.scrollTo({ top: y, behavior: 'instant' });
     root.classList.add('preview-open');
     imageClose.focus({ preventScroll: true });
-    imageStatus.textContent = 'Loading image…';
-    image.src = thumbnail.currentSrc || thumbnail.src;
+    loadOriginal();
+  }
+
+  function showTemporaryImage(view) {
+    const { thumbnail } = view;
+    if (view.timer || imageStage.firstChild || !thumbnail.naturalWidth || !thumbnail.currentSrc) return;
+    const preview = new Image();
+    preview.alt = '';
+    preview.src = thumbnail.currentSrc;
+    imageStage.append(preview);
+    if (imageRetry.hidden) imageStatus.textContent = '';
+  }
+
+  async function loadOriginal() {
+    const view = imagePreview;
+    if (!view || view.timer) return;
+    if (!imageRetry.hidden) imageClose.focus({ preventScroll: true });
+    imageRetry.hidden = true;
+    imageStatus.textContent = '';
+    showTemporaryImage(view);
+    if (!imageStage.firstChild) imageStatus.textContent = 'Loading image…';
+
+    const image = new Image();
+    view.image = image;
+    image.alt = view.thumbnail.alt;
+    image.src = view.thumbnail.dataset.original;
     try {
       await image.decode();
-      // A slow decode may finish during the exit fade or after another selection.
-      if (imagePreview?.image !== image || imagePreview.timer) return;
+      if (imagePreview?.image !== image || view.timer) return;
       imageStatus.textContent = '';
-      imageDialog.append(image);
+      imageStage.replaceChildren(image);
     } catch {
-      if (imagePreview?.image === image && !imagePreview.timer) {
-        imageStatus.textContent = 'Unable to load this image.';
-      }
+      if (imagePreview?.image !== image || view.timer) return;
+      imageStatus.textContent = 'Original image unavailable.';
+      imageRetry.hidden = false;
     }
   }
+  imageRetry.addEventListener('click', loadOriginal);
 
   function finishImage(restore = true) {
     if (!imagePreview) return;
@@ -141,8 +297,11 @@
     clearTimeout(timer);
     imageDialog.close();
     imageDialog.classList.remove('closing');
-    image.remove();
-    image.removeAttribute('src');
+    imageStage.replaceChildren();
+    // Cancel unfinished transfers. Clearing a completed source can register a
+    // viewport listener on the detached image in Chromium.
+    if (!image.complete) image.removeAttribute('src');
+    imageRetry.hidden = true;
     imageStatus.textContent = '';
     root.classList.remove('preview-open');
     if (restore) {
@@ -178,7 +337,8 @@
   imageDialog.addEventListener('keydown', event => {
     if (event.key === 'Tab') {
       event.preventDefault();
-      imageClose.focus({ preventScroll: true });
+      const next = !imageRetry.hidden && document.activeElement === imageClose ? imageRetry : imageClose;
+      next.focus({ preventScroll: true });
     }
   });
 
@@ -485,7 +645,9 @@
   const precedingGroup = new Map();
   const entranceStarts = new Map();
 
-  document.addEventListener('aos:in', ({ detail: element }) => {
+  document.addEventListener('aos:in', ({ detail }) => scheduleGroup(detail));
+
+  function scheduleGroup(element, onScreen = false) {
     if (!precedingGroup.has(element) || entranceStarts.has(element)) return;
     const now = performance.now();
     const previousStart = entranceStarts.get(precedingGroup.get(element)) ?? -Infinity;
@@ -493,9 +655,16 @@
     if (delay) element.style.setProperty('--group-delay', delay + 'ms');
     // Groups above the fixed navigation don't hold up a jump into the gallery.
     const box = element.closest('.video-slot') || element;
-    const inView = box.getBoundingClientRect().bottom > navigation.getBoundingClientRect().bottom;
+    const inView = onScreen || box.getBoundingClientRect().bottom > navigation.getBoundingClientRect().bottom;
     entranceStarts.set(element, inView ? now + delay : -Infinity);
-  });
+  }
+
+  // Untransformed document position in the same layout units AOS measures.
+  function layoutTop(element) {
+    let top = 0;
+    for (let node = element; node; node = node.offsetParent) top += node.offsetTop;
+    return top;
+  }
 
   function measureEntrances() {
     const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
@@ -523,7 +692,7 @@
         precedingGroup.set(element, lastGroup);
         lastGroup = element;
         offset = Math.min(videoOffset, 0.25 * element.offsetHeight * zoom);
-      } else if (element === more) {
+      } else if (element === more || element === shortcuts) {
         offset = 50; // Trigger near the viewport edge, before applying body zoom compensation.
       } else if (zoom === 1) {
         element.removeAttribute('data-aos-offset');
@@ -531,8 +700,7 @@
       }
       if (zoom !== 1 || deferred) {
         // AOS sums unscaled offsets; account for the site's large-screen body zoom.
-        let top = 0;
-        for (let node = element; node; node = node.offsetParent) top += node.offsetTop;
+        const top = layoutTop(element);
         offset += top * (zoom - 1);
         if (deferred) {
           // Save the heading's normal AOS crossing before deferring its once-only fade.
@@ -626,10 +794,10 @@
     if (expanded) return;
     for (const entry of entries) {
       // Native lazy loading can fetch these posters while the visitor is still on Home.
-      if (entry.target === categoryNav) {
+      if (entry.target === categoryNav || entry.target === shortcuts) {
         if (entry.isIntersecting) {
-          nearbyObserver.unobserve(categoryNav);
-          for (const image of categoryNav.querySelectorAll('img[data-src]')) {
+          nearbyObserver.unobserve(entry.target);
+          for (const image of entry.target.querySelectorAll('img[data-src]')) {
             image.src = image.dataset.src;
             delete image.dataset.src;
           }
@@ -668,16 +836,39 @@
     }
   }
   section.classList.add('gallery-live');
+  for (const button of shortcuts.querySelectorAll('button')) {
+    const destination = categories.find(item => item.dataset.filter === button.dataset.filter);
+    button.prepend(destination.querySelector('.category-preview').cloneNode(true));
+    // Touch browsers can defer :active until release. Native scrolling cancels the pointer.
+    button.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'touch' && event.isPrimary) button.classList.add('pressed');
+    });
+    const releasePress = () => button.classList.remove('pressed');
+    button.addEventListener('pointerup', releasePress);
+    button.addEventListener('pointercancel', releasePress);
+    button.addEventListener('click', () => {
+      selectCategory(destination.dataset.filter);
+      rememberView();
+      destination.focus({ preventScroll: true });
+      // Measure the new layout in viewport pixels, including any page zoom.
+      const gap = categoryNav.getBoundingClientRect().top - navigation.getBoundingClientRect().bottom;
+      window.scrollBy({ top: gap - 16, behavior: 'instant' });
+    });
+  }
+  nearbyObserver.observe(shortcuts);
   nearbyObserver.observe(categoryNav);
   observeViewport();
   const layoutObserver = new ResizeObserver(() => {
+    sizeArtwork();
     resizePreviews();
     observeViewport();
   });
   layoutObserver.observe(navigation);
   layoutObserver.observe(grid);
+  layoutObserver.observe(projects);
 
   function updateVideos() {
+    shortcuts.hidden = videoType !== 'all';
     for (const preview of previews.values()) {
       const shown = category === 'video' && (videoType === 'all' || videoType === preview.type);
       preview.slot.hidden = !shown;
@@ -713,6 +904,7 @@
     gallery.hidden = value !== 'video';
     projects.hidden = value === 'video';
     items.forEach(item => item.classList.toggle('filter-hide', item.dataset.category !== value));
+    sizeArtwork();
     updateVideos();
     resizePreviews();
     refreshEntrances();
@@ -742,14 +934,35 @@
     more.hidden = expanded;
     less.hidden = !expanded;
   }
-  function expandProjects(expanded) {
-    setExpanded(expanded);
+  more.addEventListener('click', event => {
+    setExpanded(true);
+    sizeArtwork();
     refreshEntrances();
-    (expanded ? less : more).focus({ preventScroll: true });
+    // Continue in reading order. Only keyboard activation may need to reveal focus.
+    const first = extraItems.find(item => item.dataset.category === category);
+    const target = first.querySelector('.image-expand, .work-info a');
+    target.focus({ preventScroll: true });
+    if (event.detail === 0) {
+      const rect = target.getBoundingClientRect();
+      if (rect.bottom > innerHeight || rect.top < navigation.getBoundingClientRect().bottom) {
+        target.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+    }
     rememberView();
-  }
-  more.addEventListener('click', () => expandProjects(true));
-  less.addEventListener('click', () => expandProjects(false));
+  });
+  less.addEventListener('click', () => {
+    // Keep the replacement in the same viewport slot as the rows disappear.
+    const controls = less.parentElement;
+    const top = controls.getBoundingClientRect().top;
+    setExpanded(false);
+    refreshEntrances();
+    const shift = controls.getBoundingClientRect().top - top;
+    if (top < innerHeight && Math.abs(shift) > 1) {
+      window.scrollBy({ top: shift, behavior: 'instant' });
+    }
+    more.focus({ preventScroll: true });
+    rememberView();
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && imagePreview?.timer) finishImage();
@@ -805,11 +1018,42 @@
       });
     }, { once: true });
   } else if (root.dataset.worksEntry) {
-    if (root.dataset.worksEntry === 'anchor') scrollToLinkedCategory('instant');
     const landing = new AbortController();
+    const fresh = root.dataset.worksEntry === 'anchor';
+    if (fresh) {
+      // Native fragment placement can wait for unrelated scripts after the gallery.
+      if (location.hash === '#myworks') {
+        if (section.getBoundingClientRect().top >= root.clientHeight) section.scrollIntoView({ behavior: 'instant' });
+      } else scrollToLinkedCategory('instant');
+
+      // Read final positions before adding classes. AOS's load refresh may be
+      // much later, and its normal thresholds can miss a partially visible row.
+      const zoom = parseFloat(getComputedStyle(document.body).zoom) || 1;
+      const top = scrollY + navigation.getBoundingClientRect().bottom;
+      const bottom = scrollY + root.clientHeight;
+      const visible = [...entrances].filter(element => {
+        if (!element.offsetHeight) return false;
+        const y = layoutTop(element) * zoom;
+        return y < bottom && y + element.offsetHeight * zoom > top;
+      });
+      for (const element of visible) {
+        scheduleGroup(element, true);
+        element.classList.add('aos-animate');
+      }
+    }
     function presentLanding() {
       if (landing.signal.aborted) return;
       landing.abort();
+      if (fresh) {
+        delete root.dataset.worksEntry;
+        // AOS normally starts tracking scroll at load. Early input needs its
+        // existing handler now, even if DOMContentLoaded hasn't collected the cards.
+        if (document.readyState !== 'complete' && document.body.classList.contains('aos-live')) {
+          if (document.readyState === 'loading') AOS.refreshHard();
+          AOS.refresh(true);
+        }
+        return;
+      }
       const top = navigation.getBoundingClientRect().bottom;
       const bottom = root.clientHeight;
       for (const element of entrances) {

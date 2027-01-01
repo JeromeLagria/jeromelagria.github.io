@@ -193,7 +193,7 @@ function createProcessTimeline(section, scheduleUpdate, navigationType) {
     // Defer Expertise only while approaching or reading the final card.
     // Jumps past it and fast scrolling clear the wait in this same frame.
     const last = geometry.rows[steps.length - 1];
-    return last.bottom > top + .10 * (bottom - top) &&
+    return last.bottom > top + .40 * (bottom - top) &&
       (deliveryEntering || !delivery.classList.contains('is-revealed'));
   };
 }

@@ -212,11 +212,18 @@
         const nav = document.querySelector('nav');
         const menu = nav.querySelector('.dropdown');
         const toggle = nav.querySelector('.hamburg');
-        function setMenuOpen(open) {
+        const row = nav.querySelector('.links');
+        const logo = nav.querySelector('.logo');
+        const small = matchMedia('(max-width: 1024px)');
+        function setMenuOpen(open, focus = true) {
             menu.inert = !open;
             toggle.setAttribute('aria-expanded', String(open));
             const current = menu.querySelector('[aria-current]') || menu.querySelector('a');
-            (open ? current : toggle).focus({ preventScroll: true });
+            if (focus) (open ? current : toggle).focus({ preventScroll: true });
+            if (open) {
+                const list = current.parentElement;
+                list.scrollTop = current.offsetTop - (list.clientHeight - current.offsetHeight) / 2;
+            }
         }
         toggle.addEventListener('click', () => setMenuOpen(true));
         menu.querySelector('.cancel').addEventListener('click', () => setMenuOpen(false));
@@ -226,7 +233,45 @@
         menu.addEventListener('keydown', event => {
             if (event.key === 'Escape') setMenuOpen(false);
         });
+        menu.addEventListener('focusout', event => {
+            if (!menu.inert && !menu.contains(event.relatedTarget) && event.relatedTarget) setMenuOpen(false, false);
+        });
+
+        // The unwrapped links keep their intrinsic width even in the compact presentation.
+        function fitNavigation() {
+            const compact = small.matches || logo.offsetWidth + row.offsetWidth + 32 > nav.clientWidth;
+            if (compact !== nav.classList.contains('compact')) {
+                const focused = document.activeElement;
+                const restore = nav.contains(focused);
+                const destination = [...row.querySelectorAll('a')].find(a => a.hash === focused.hash)
+                    || row.querySelector('[aria-current]') || row.querySelector('a');
+                setMenuOpen(false, false);
+                row.inert = compact;
+                nav.classList.toggle('compact', compact);
+                if (restore) (compact ? toggle : destination).focus({ preventScroll: true });
+            }
+            // CSS sizes the bar from --nav-min and its contents. Consumers use rendered pixels.
+            const height = nav.getBoundingClientRect().height + 'px';
+            const root = document.documentElement;
+            if (root.style.getPropertyValue('--nav-height') !== height) {
+                root.style.setProperty('--nav-height', height);
+                nav.dispatchEvent(new Event('navresize'));
+            }
+        }
         nav.classList.add('menu-live');
+        if (small.matches) {
+            row.inert = true;
+            nav.classList.add('compact');
+        }
+        requestAnimationFrame(fitNavigation);
+        if (window.ResizeObserver) {
+            // Defer writes that can resize other observed sections to the next frame.
+            const sizes = new ResizeObserver(() => requestAnimationFrame(fitNavigation));
+            for (const element of [nav, logo, row]) sizes.observe(element, { box: 'border-box' });
+        } else {
+            window.addEventListener('resize', fitNavigation);
+        }
+        document.fonts.addEventListener('loadingdone', fitNavigation, { once: true });
     })();
     </script>
         <section id="home">
@@ -236,7 +281,10 @@
                 </div>
                 <div class="content">
                     <h1 data-aos="fade-left" data-aos-duration="1000" data-aos-delay="450">Hey I'm Jerome <span></span></h1>
-                    <div class="Typewriter" data-aos="fade-right" data-aos-duration="1000" data-aos-delay="600">I'm a <span id="typed">Creative Strategist.</span></div>
+                    <div class="Typewriter" data-aos="fade-right" data-aos-duration="1000" data-aos-delay="600">
+                        <div>I'm a <span id="typed">Creative Strategist.</span></div>
+                        <div aria-hidden="true">I'm a <span>Creative Strategist.</span></div>
+                    </div>
                     <p class="home-description" data-aos="fade-left" data-aos-duration="1000" data-aos-delay="750">
                         I work with e-commerce brands and service-based businesses to develop creative strategies and produce advertising content. My experience covers both sides of the creative process, from researching and developing ad concepts to producing static designs and short-form videos. I also specialize in AI ad production, creating everything from UGC-style content and product demos to AI Viral Reels.
                     </p>
@@ -368,6 +416,16 @@
         <button type="button" data-type="viral" aria-pressed="false">Viral Reels</button>
       </div>
       <div class="video-grid"></div>
+      <div class="category-shortcuts" data-aos="fade-up">
+        <button type="button" data-filter="graphic">
+          <span>Static Ads</span>
+          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg>
+        </button>
+        <button type="button" data-filter="web">
+          <span>Web &amp; UI/UX</span>
+          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg>
+        </button>
+      </div>
       <template id="video-preview">
         <div class="video-slot">
           <div class="video-reveal" data-aos="video-fade-up">
@@ -405,11 +463,17 @@
       <button type="button" class="preview-control close-preview" aria-label="Close image preview" autofocus>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
       </button>
-      <p role="status"></p>
+      <div class="image-stage"></div>
+      <div class="image-feedback">
+        <p role="status"></p>
+        <button type="button" hidden>Retry original</button>
+      </div>
     </dialog>
     <div class="works-grid" id="design-projects" hidden>
  <div class="work-item filter-hide" data-category="graphic" data-aos="fade-up">
-    <img loading="lazy" src="img/Graphic1.webp" alt="Black work shoe on an orange and black ad with protection and comfort feature callouts">
+    <img loading="lazy" src="img/gallery-previews/Graphic1-512-q90.webp"
+         data-srcset="img/gallery-previews/Graphic1-512-q90.webp 512w, img/gallery-previews/Graphic1-820-q90.webp 820w, img/gallery-previews/Graphic1-1216-q90.webp 1216w"
+         data-original="img/Graphic1.webp" width="1856" height="2304" data-fine-detail alt="Black work shoe on an orange and black ad with protection and comfort feature callouts">
     <div class="work-info">
       <h3>Work Shoe Benefits Ad</h3>
       <a aria-label="Open Work Shoe Benefits Ad" href="https://www.canva.com/design/DAG7CkrsqdQ/WK7u6v1fg_okPL1kT5XYnw/edit?utm_content=DAG7CkrsqdQ&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -418,7 +482,9 @@
   </div>
 
   <div class="work-item filter-hide" data-category="graphic" data-aos="fade-up">
-    <img loading="lazy" src="img/Graphic2.webp" alt="Black work shoes with a back-in-stock headline and discounted price">
+    <img loading="lazy" src="img/gallery-previews/Graphic2-512-q85.webp"
+         data-srcset="img/gallery-previews/Graphic2-512-q85.webp 512w, img/gallery-previews/Graphic2-820-q85.webp 820w, img/gallery-previews/Graphic2-1216-q85.webp 1216w"
+         data-original="img/Graphic2.webp" width="1856" height="2304" alt="Black work shoes with a back-in-stock headline and discounted price">
     <div class="work-info">
       <h3>Work Shoe Restock Promotion</h3>
       <a aria-label="Open Work Shoe Restock Promotion" href="https://www.canva.com/design/DAG7Co3uMPk/JhMhXrMtGaXBGOlr5lDpcg/edit?utm_content=DAG7Co3uMPk&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -427,7 +493,9 @@
   </div>
 
     <div class="work-item filter-hide" data-category="graphic" data-aos="fade-up">
-    <img loading="lazy" src="img/Graphic3.webp" alt="Cutaway work shoe sole above nails and sharp debris with protective layer callouts">
+    <img loading="lazy" src="img/gallery-previews/Graphic3-512-q85.webp"
+         data-srcset="img/gallery-previews/Graphic3-512-q85.webp 512w, img/gallery-previews/Graphic3-820-q85.webp 820w, img/Graphic3.webp 1080w"
+         data-original="img/Graphic3.webp" width="1080" height="1350" alt="Cutaway work shoe sole above nails and sharp debris with protective layer callouts">
     <div class="work-info">
       <h3>Sole Protection Features Ad</h3>
       <a aria-label="Open Sole Protection Features Ad" href="https://www.canva.com/design/DAG7CvyXIIo/gFi-O8b1xMXrdT7pasMcAA/edit?utm_content=DAG7CvyXIIo&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -436,7 +504,9 @@
   </div>
 
     <div class="work-item filter-hide" data-category="graphic" data-aos="fade-up">
-    <img loading="lazy" src="img/Graphic4.webp" alt="Black work shoes with a sale-ending headline and countdown display">
+    <img loading="lazy" src="img/gallery-previews/Graphic4-512-q85.webp"
+         data-srcset="img/gallery-previews/Graphic4-512-q85.webp 512w, img/gallery-previews/Graphic4-820-q85.webp 820w, img/gallery-previews/Graphic4-1216-q85.webp 1216w"
+         data-original="img/Graphic4.webp" width="1856" height="2304" alt="Black work shoes with a sale-ending headline and countdown display">
     <div class="work-info">
       <h3>Last-Chance Footwear Sale</h3>
       <a aria-label="Open Last-Chance Footwear Sale" href="https://www.canva.com/design/DAG7CsgPeBg/eG1OJUQtT-RMuM0BluP4xQ/edit?utm_content=DAG7CsgPeBg&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -445,7 +515,9 @@
   </div>
 
     <div class="work-item filter-hide" data-category="graphic" data-aos="fade-up">
-    <img loading="lazy" src="img/Graphic5.webp" alt="Traditional work boot beside a modern work shoe with comfort and protection callouts">
+    <img loading="lazy" src="img/gallery-previews/Graphic5-512-q85.webp"
+         data-srcset="img/gallery-previews/Graphic5-512-q85.webp 512w, img/gallery-previews/Graphic5-820-q85.webp 820w, img/gallery-previews/Graphic5-1216-q85.webp 1216w"
+         data-original="img/Graphic5.webp" width="1856" height="2304" alt="Traditional work boot beside a modern work shoe with comfort and protection callouts">
     <div class="work-info">
       <h3>Work Shoe Upgrade Ad</h3>
       <a aria-label="Open Work Shoe Upgrade Ad" href="https://canva.link/vx3xtrya3g8scaw" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -454,7 +526,9 @@
   </div>
 
     <div class="work-item filter-hide" data-category="graphic" data-aos="fade-up">
-    <img loading="lazy" src="img/Graphic6.webp" alt="Beige mesh work shoe with lightweight and breathable feature callouts and a summer offer">
+    <img loading="lazy" src="img/gallery-previews/Graphic6-512-q85.webp"
+         data-srcset="img/gallery-previews/Graphic6-512-q85.webp 512w, img/gallery-previews/Graphic6-820-q85.webp 820w, img/gallery-previews/Graphic6-1216-q85.webp 1216w"
+         data-original="img/Graphic6.webp" width="1856" height="2304" data-fine-detail alt="Beige mesh work shoe with lightweight and breathable feature callouts and a summer offer">
     <div class="work-info">
       <h3>Summer Work Shoe Promotion</h3>
       <a aria-label="Open Summer Work Shoe Promotion" href="https://canva.link/83m6wkcin3xfomn" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -463,7 +537,9 @@
   </div>
   <!-- Hidden items -->
   <div class="work-item filter-hide hidden" data-category="graphic">
-    <img loading="lazy" src="img/Graphic7.webp" alt="Hand holding a wellness supplement jar outdoors with a promotional offer">
+    <img loading="lazy" src="img/gallery-previews/Graphic7-512-q85.webp"
+         data-srcset="img/gallery-previews/Graphic7-512-q85.webp 512w, img/gallery-previews/Graphic7-820-q85.webp 820w, img/gallery-previews/Graphic7-1216-q85.webp 1216w"
+         data-original="img/Graphic7.webp" width="2048" height="2048" alt="Hand holding a supplement jar outdoors with a promotional offer">
     <div class="work-info">
       <h3>Wellness Lifestyle Ad</h3>
       <a aria-label="Open Wellness Lifestyle Ad" href="https://canva.link/yzkkn1llzfkvuq6" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -472,7 +548,9 @@
   </div>
 
   <div class="work-item filter-hide hidden" data-category="graphic">
-    <img loading="lazy" src="img/Graphic8.webp" alt="Wellness supplement jar beside an iced drink and fruit with product benefit callouts">
+    <img loading="lazy" src="img/gallery-previews/Graphic8-512-q85.webp"
+         data-srcset="img/gallery-previews/Graphic8-512-q85.webp 512w, img/gallery-previews/Graphic8-820-q85.webp 820w, img/gallery-previews/Graphic8-1216-q85.webp 1216w"
+         data-original="img/Graphic8.webp" width="2048" height="2048" alt="Wellness supplement jar beside an iced drink and fruit with product benefit callouts">
     <div class="work-info">
       <h3>Wellness Product Benefits Ad</h3>
       <a aria-label="Open Wellness Product Benefits Ad" href="https://canva.link/bfouhdrjb9st14r" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -481,7 +559,9 @@
   </div>
 
   <div class="work-item filter-hide hidden" data-category="graphic">
-    <img loading="lazy" src="img/Graphic9.webp" alt="Two wellness supplement jars with a buy-one-get-one offer and free gifts promotion">
+    <img loading="lazy" src="img/gallery-previews/Graphic9-512-q90.webp"
+         data-srcset="img/gallery-previews/Graphic9-512-q90.webp 512w, img/gallery-previews/Graphic9-820-q90.webp 820w, img/gallery-previews/Graphic9-1216-q90.webp 1216w"
+         data-original="img/Graphic9.webp" width="2048" height="2048" alt="Two wellness supplement jars with a buy-one-get-one offer and free gifts promotion">
     <div class="work-info">
       <h3>Wellness Bundle Promotion</h3>
       <a aria-label="Open Wellness Bundle Promotion" href="https://www.canva.com/design/DAG7ClyZ9D0/sfVFqjUi4DLvQsV4KW7nDQ/edit?utm_content=DAG7ClyZ9D0&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -490,16 +570,20 @@
   </div>
 
     <div class="work-item filter-hide hidden" data-category="graphic">
-    <img loading="lazy" src="img/Graphic10.webp" alt="Car-inspired pendant necklaces on a dark background with product value callouts">
+    <img loading="lazy" src="img/gallery-previews/Graphic10-512-q90.webp"
+         data-srcset="img/gallery-previews/Graphic10-512-q90.webp 512w, img/gallery-previews/Graphic10-820-q90.webp 820w, img/Graphic10.webp 1080w"
+         data-original="img/Graphic10.webp" width="1080" height="1080" alt="Car-inspired pendant necklaces on a dark background with product value callouts">
     <div class="work-info">
-      <h3>Automotive Jewelry Value Ad</h3>
-      <a aria-label="Open Automotive Jewelry Value Ad" href="https://canva.link/0yl4tv3v2f6u8iq" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
+      <h3>Jewelry Value Ad</h3>
+      <a aria-label="Open Jewelry Value Ad" href="https://canva.link/0yl4tv3v2f6u8iq" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
      </a>
     </div>
   </div>
 
     <div class="work-item filter-hide hidden" data-category="graphic">
-    <img loading="lazy" src="img/Graphic11.webp" alt="Gold and silver car-inspired pendants above a myth-versus-fact comparison">
+    <img loading="lazy" src="img/gallery-previews/Graphic11-512-q90.webp"
+         data-srcset="img/gallery-previews/Graphic11-512-q90.webp 512w, img/gallery-previews/Graphic11-820-q90.webp 820w, img/Graphic11.webp 1080w"
+         data-original="img/Graphic11.webp" width="1080" height="1080" alt="Gold and silver car-inspired pendants above a myth-versus-fact comparison">
     <div class="work-info">
       <h3>Jewelry Myth vs. Fact Ad</h3>
       <a aria-label="Open Jewelry Myth vs. Fact Ad" href="https://canva.link/gbjl1135bcs37c6" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -508,7 +592,9 @@
   </div>
 
     <div class="work-item filter-hide hidden" data-category="graphic">
-    <img loading="lazy" src="img/Graphic12.webp" alt="Side-by-side brown and silver chains with anti-rust, sweat-resistant, and waterproof callouts">
+    <img loading="lazy" src="img/gallery-previews/Graphic12-512-q85.webp"
+         data-srcset="img/gallery-previews/Graphic12-512-q85.webp 512w, img/gallery-previews/Graphic12-820-q85.webp 820w, img/Graphic12.webp 1080w"
+         data-original="img/Graphic12.webp" width="1080" height="1080" alt="Side-by-side brown and silver chains with anti-rust, sweat-resistant, and waterproof callouts">
     <div class="work-info">
       <h3>Jewelry Durability Comparison</h3>
       <a aria-label="Open Jewelry Durability Comparison" href="https://canva.link/riinyy2op5unve5" target="_blank" rel="noopener"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -518,7 +604,9 @@
   <!-- add more graphic items with data-category="graphic" + class="filter-hide" -->
 
       <div class="work-item" data-category="web" data-aos="fade-up">
-        <img loading="lazy" src="img/port1.png" alt="Mistaoud product landing page with an incense burner and product feature callouts">
+        <img loading="lazy" src="img/gallery-previews/port1-512-q90.webp"
+             data-srcset="img/gallery-previews/port1-512-q90.webp 512w, img/gallery-previews/port1-820-q90.webp 820w, img/gallery-previews/port1-1173-q90.webp 1173w"
+             data-original="img/port1.png" width="1173" height="979" alt="Mistaoud product landing page with an incense burner and product feature callouts">
         <div class="work-info">
           <h3>Mistaoud Revamp Web</h3>
           <a aria-label="Open Mistaoud Revamp Web" href="https://www.figma.com/design/58CFzqnvOYZOTrY00JihgD/Mistaoud-Revamp-Website---Jerome-Lagria?node-id=0-1&t=bOB8pRsSvXznNk8V-1" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -528,7 +616,9 @@
 
       <!-- Work 2 -->
       <div class="work-item" data-category="web" data-aos="fade-up">
-        <img loading="lazy" src="img/port2.png" alt="Metadvanced marketing website with service navigation and a client logo section">
+        <img loading="lazy" src="img/gallery-previews/port2-512-q90.webp"
+             data-srcset="img/gallery-previews/port2-512-q90.webp 512w, img/gallery-previews/port2-820-q90.webp 820w, img/gallery-previews/port2-1120-q90.webp 1120w"
+             data-original="img/port2.png" width="1120" height="798" alt="Metadvanced marketing website with service navigation and a client logo section">
         <div class="work-info">
           <h3>Metadvanced Webapp Revamp</h3>
           <a aria-label="Open Metadvanced Webapp Revamp" href="https://www.figma.com/design/od5SeUEKmV3Ap03UnawiI0/METADVANCED?node-id=0-1&p=f&t=SYLrmEkwVmFS7lhk-0" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -538,7 +628,9 @@
 
       <!-- Work 3 -->
       <div class="work-item" data-category="web" data-aos="fade-up">
-        <img loading="lazy" src="img/port3.png" alt="Advanced Virtual Staff landing page for cleaning business support with service imagery">
+        <img loading="lazy" src="img/gallery-previews/port3-512-q90.webp"
+             data-srcset="img/gallery-previews/port3-512-q90.webp 512w, img/gallery-previews/port3-820-q90.webp 820w, img/gallery-previews/port3-1120-q90.webp 1120w"
+             data-original="img/port3.png" width="1120" height="798" alt="Advanced Virtual Staff landing page for cleaning business support with service imagery">
         <div class="work-info">
           <h3>Advanced Virtual Staff UI UX Design</h3>
         <a aria-label="Open Advanced Virtual Staff UI UX Design" href="https://www.figma.com/design/hEDi0psguATAmsHwy7rLHV/Virtual-Assistants-for-Cleaning-Services?node-id=0-1&p=f&t=bU18LdIIwuDvLPdE-0" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -548,7 +640,9 @@
 
       <!-- Work 4 -->
       <div class="work-item" data-category="web" data-aos="fade-up">
-        <img loading="lazy" src="img/port4.png" alt="Green Cleaner Services website with a carpet cleaning hero image and booking offer">
+        <img loading="lazy" src="img/gallery-previews/port4-512-q95.webp"
+             data-srcset="img/gallery-previews/port4-512-q95.webp 512w, img/gallery-previews/port4-820-q95.webp 820w, img/gallery-previews/port4-1120-q95.webp 1120w"
+             data-original="img/port4.png" width="1120" height="798" alt="Green Cleaner Services website with a carpet cleaning hero image and booking offer">
         <div class="work-info">
           <h3>Green Cleaner Services UI UX Design</h3>
         <a aria-label="Open Green Cleaner Services UI UX Design" href="https://www.figma.com/design/b9x2EfqQa0gLyDsIpCisk4/Untitled?node-id=0-1&p=f&t=RTjANRXq9BSqnSS9-0" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -559,7 +653,9 @@
 
       <!-- Work 5 -->
       <div class="work-item" data-category="web" data-aos="fade-up">
-        <img loading="lazy" src="img/port5.png" alt="CommunITask mentorship interface with a search bar and steps for finding a mentor">
+        <img loading="lazy" src="img/gallery-previews/port5-512-LL.webp"
+             data-srcset="img/gallery-previews/port5-512-LL.webp 512w, img/gallery-previews/port5-820-LL.webp 820w, img/gallery-previews/port5-1120-LL.webp 1120w"
+             data-original="img/port5.png" width="1120" height="798" alt="CommunITask mentorship interface with a search bar and steps for finding a mentor">
         <div class="work-info">
           <h3>CommunItask Full UI UX Design</h3>
         <a aria-label="Open CommunItask Full UI UX Design" href="https://www.figma.com/design/FBeP1u9djScGOytN48S3Yl/CommunITask?node-id=1-8475&p=f&t=ZzgHeQnC8feqcsj5-0" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -570,7 +666,9 @@
 
       <!-- Work 6 -->
       <div class="work-item" data-category="web" data-aos="fade-up">
-        <img loading="lazy" src="img/port6.png" alt="WebsiteManagers.ca homepage with a blue hero section and website management services">
+        <img loading="lazy" src="img/gallery-previews/port6-640-LL.webp"
+             data-srcset="img/gallery-previews/port6-640-LL.webp 640w, img/gallery-previews/port6-1000-LL.webp 1000w, img/gallery-previews/port6-1504-LL.webp 1504w"
+             data-original="img/port6.png" width="1920" height="1080" alt="WebsiteManagers.ca homepage with a blue hero section and website management services">
         <div class="work-info">
           <h3>UI UX Designer of Websitemanagers.ca</h3>
           <a aria-label="Open UI UX Designer of Websitemanagers.ca" href="https://www.canva.com/design/DAG3ziwZ-kQ/U0nvbD-k0YtwkF2UKzU7Mg/edit?utm_content=DAG3ziwZ-kQ&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -580,7 +678,9 @@
 
         <!-- Hidden items -->
   <div class="work-item hidden" data-category="web">
-    <img loading="lazy" src="img/port7.png" alt="Heating and air conditioning service website with a technician photo and booking options">
+    <img loading="lazy" src="img/gallery-previews/port7-640-q95.webp"
+         data-srcset="img/gallery-previews/port7-640-q95.webp 640w, img/gallery-previews/port7-1000-q95.webp 1000w, img/gallery-previews/port7-1504-q95.webp 1504w"
+         data-original="img/port7.png" width="1919" height="1079" alt="Heating and air conditioning service website with a technician photo and booking options">
     <div class="work-info">
       <h3>UI UX Co-designer of 24hvacservices</h3>
     <a aria-label="Open UI UX Co-designer of 24hvacservices" href="https://24hvacservices.com/" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -589,7 +689,9 @@
       </div>
 
   <div class="work-item hidden" data-category="web">
-    <img loading="lazy" src="img/port8.png" alt="Metadvanced Facebook cover promoting marketing services with social platform icons">
+    <img loading="lazy" src="img/gallery-previews/port8-640-q95.webp"
+         data-srcset="img/gallery-previews/port8-640-q95.webp 640w, img/gallery-previews/port8-1000-q95.webp 1000w, img/gallery-previews/port8-1280-q95.webp 1280w"
+         data-original="img/port8.png" width="1280" height="721" alt="Metadvanced Facebook cover promoting marketing services with social platform icons">
     <div class="work-info">
       <h3>Metadvanced Facebook Cover</h3>
     <a aria-label="Open Metadvanced Facebook Cover" href="https://www.canva.com/design/DAG18-9rzEI/oZRRdEoxBo4dgrSqV6vBHQ/edit?utm_content=DAG18-9rzEI&utm_campaign=designshare&utm_medium=link2&utm_source=sharebutton" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -598,7 +700,9 @@
       </div>
 
   <div class="work-item hidden" data-category="web">
-    <img loading="lazy" src="img/port9.png" alt="FRIV gaming website redesign with purple navigation and a grid of game thumbnails">
+    <img loading="lazy" src="img/gallery-previews/port9-512-LL.webp"
+         data-srcset="img/gallery-previews/port9-512-LL.webp 512w, img/gallery-previews/port9-927-LL.webp 927w"
+         data-original="img/port9.png" width="927" height="662" alt="FRIV gaming website redesign with purple navigation and a grid of game thumbnails">
     <div class="work-info">
       <h3>FRIV Revamp</h3>
     <a aria-label="Open FRIV Revamp" href="https://www.figma.com/design/6GP2KZvUIOQcaSE1AqHrUs/Friv-Revamp-Web?node-id=0-1&t=JTStDgiVn56zEmWw-1" target="_blank"><i aria-hidden="true" class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -1308,8 +1412,53 @@
         if (document.body.classList.contains('aos-live')) AOS.refresh();
     }
     updateAboutOffset();
+    let destination;
+    function landingDelta(section) {
+        const scale = parseFloat(getComputedStyle(document.body).zoom) || 1;
+        return section.getBoundingClientRect().top - parseFloat(getComputedStyle(section).scrollMarginTop) * scale;
+    }
     if (window.ResizeObserver) {
+        // Keep an exact section landing through reflow, never pin a reader to a stale hash.
+        let landing;
+        const logo = nav.querySelector('.logo');
+        function resized() {
+            return landing && landing.hash === location.hash &&
+                (landing.width !== innerWidth || landing.height !== innerHeight || landing.text !== logo.offsetHeight);
+        }
+        function rememberLanding() {
+            const hash = location.hash;
+            const section = worksAliases[hash] || hash.startsWith('#myworks?filter=')
+                ? document.getElementById('myworks') : document.getElementById(hash.slice(1));
+            landing = section && sections.includes(section) && !document.getElementById('reading-clearance')
+                && Math.abs(landingDelta(section)) <= 2 ? {
+                    section, hash, y: scrollY, width: innerWidth, height: innerHeight, text: logo.offsetHeight
+                } : null;
+        }
+        document.addEventListener('scrollend', () => {
+            // Enlarged Home text can wrap mid-scroll. Only settle a moved target
+            // after native navigation reached its original endpoint uninterrupted.
+            const target = destination;
+            destination = null;
+            if (target && target.hash === location.hash && Math.abs(scrollY - target.y) <= 1) {
+                const delta = landingDelta(target.section);
+                if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' });
+            }
+            // Rotation can clamp the old scroll position before the new layout is observed.
+            if (!resized() && (!landing || landing.hash !== location.hash || landing.y !== scrollY)) {
+                rememberLanding();
+            }
+        });
+        window.addEventListener('pageshow', rememberLanding);
         const layoutObserver = new ResizeObserver(() => {
+            if (landing && landing.hash === location.hash && (landing.y === scrollY || resized())) {
+                const mark = landing;
+                requestAnimationFrame(() => {
+                    if (mark !== landing || mark.hash !== location.hash) return;
+                    const delta = landingDelta(mark.section);
+                    if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' });
+                    rememberLanding();
+                });
+            }
             updateAboutOffset();
             scheduleUpdate();
         });
@@ -1334,7 +1483,10 @@
                 delete next.worksFragment;
                 history.pushState(next, '', link.hash);
             }
-            document.getElementById(link.hash.slice(1))?.scrollIntoView({
+            const section = document.getElementById(link.hash.slice(1));
+            if (!section) return;
+            destination = { section, hash: link.hash, y: scrollY + landingDelta(section) };
+            section.scrollIntoView({
                 behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
             });
         });
@@ -1369,7 +1521,10 @@ function startExpertiseReveal() {
             pending.delete(slot);
             if (paired || slot === heading) delay += 100;
         }
-        if (!pending.size) window.removeEventListener('resize', observeSlots);
+        if (!pending.size) {
+            window.removeEventListener('resize', observeSlots);
+            nav.removeEventListener('navresize', observeSlots);
+        }
     }
 
     function observeSlots() {
@@ -1385,6 +1540,7 @@ function startExpertiseReveal() {
     }
     function start() {
         window.addEventListener('resize', observeSlots);
+        nav.addEventListener('navresize', observeSlots);
         observeSlots();
     }
     if (document.readyState !== 'complete' && (restoringView || location.hash)) {

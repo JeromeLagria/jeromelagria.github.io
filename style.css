@@ -55,7 +55,8 @@
   initial-value: 0px;
 }
 :root {
-  --nav-height: 10vh;
+  --nav-min: 10vh;
+  --nav-height: var(--nav-min);
   --anchor-clearance: calc(var(--nav-height) + 2vh);
   --page-viewport-width: 100vw;
   --page-scale: 1;
@@ -119,7 +120,8 @@ body {
 
 nav {
     width: 100%;
-    height: calc(var(--nav-height) / var(--page-scale));
+    display: grid;
+    min-height: calc(var(--nav-min) / var(--page-scale));
     position: fixed;      /* stays visible while scrolling */
     top: 0;               /* stick to top */
     left: 0;
@@ -131,8 +133,8 @@ nav {
 }
 
 .nav-container{
-    width: 100%;
-    height: 100%;
+    min-width: 0;
+    padding-block: 4px;
     display: flex;
     justify-content: space-around;
     align-items: center;
@@ -160,6 +162,12 @@ nav {
     display: none;
 }
 
+.menu-live:not(.compact) .logo { flex: none; }
+.menu-live .links {
+    flex: none;
+    white-space: nowrap;
+}
+
 .nav-container .links {
     display: flex;
     gap: clamp(1rem, 8vw - 4.25rem, 3rem);
@@ -172,7 +180,7 @@ nav {
     color: black;
     text-decoration: none;
     font-weight: 500;
-    transition: 0.3s linear; /* fixed from transform -> transition */
+    transition: color 0.3s linear; /* Visibility must switch immediately for focus transfer. */
 }
 
 .dropdown a span {
@@ -237,8 +245,6 @@ nav {
     transform: translateY(calc(-100% - 2rem));
     width: 100%;
     height: auto;
-    max-height: 100dvh;
-    overflow-y: auto;
     backdrop-filter: brightness(40%) blur(3px);
     box-shadow: 0 0 20px black;
     transition: 0.2s linear; 
@@ -246,6 +252,23 @@ nav {
 
 .dropdown:not([inert]) {
     transform: translateY(0);
+}
+
+/* Let the open menu's dark blur reach the page beyond the bar. */
+nav:has(.dropdown:not([inert])) { backdrop-filter: none; }
+nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
+
+.dropdown .social-links {
+    max-height: calc(100dvh / var(--page-scale));
+    overflow-y: auto;
+    /* Reserve room for the fixed close control when centered labels would touch it. */
+    padding-inline-end: clamp(0px, 14rem - 100%, 3.75rem);
+    overscroll-behavior: contain;
+}
+
+.dropdown a:focus-visible {
+    outline: 3px solid white;
+    outline-offset: -4px;
 }
 
 .dropdown .social-links a{
@@ -260,7 +283,7 @@ nav {
 
 
 .main-container {
-  margin: 10vh auto 0;
+  margin: max(10vh, 10vh + (var(--nav-height) - var(--nav-min)) / var(--page-scale)) auto 0;
 }
 
 .main-container .image img {
@@ -313,9 +336,16 @@ nav {
     font-weight: 600;
     font-size: clamp(1rem, 1rem + 5vw, 2rem);
     position: relative;
-    display: inline-block;
+    display: inline-grid;
+    max-width: 100%;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
     margin-top: 10px; /* space below the heading */
 }
+
+/* Size the shared row to the longest role, even while the live title is empty. */
+.Typewriter > div { grid-area: 1 / 1; min-width: 0; }
+.Typewriter > [aria-hidden] { visibility: hidden; }
 
 .content .Typewriter span {
   position: relative;
@@ -324,17 +354,8 @@ nav {
   border-right: 2px solid rgb(132, 103, 69);
   text-shadow: 1px 1px 5px rgba(132, 103, 69,0.6);
   padding-bottom: 6px;
-}
-
-.content .Typewriter span::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 3px;
-  background: linear-gradient(to right, rgb(132, 103, 69), rgba(132, 103, 69,0));
-  border-radius: 3px;
+  /* Paint the underline without adding a separate fragment after the cursor. */
+  background: linear-gradient(to right, rgb(132, 103, 69), rgba(132, 103, 69,0)) left bottom / 100% 3px no-repeat;
 }
 
 /* blinking cursor */
@@ -886,7 +907,90 @@ nav {
 
 .video-gallery { --columns: 1; }
 
+.category-shortcuts {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 500px;
+  min-height: 68px;
+  margin: var(--gallery-gap) auto 0;
+  border: 1px solid #dfcdb4;
+  border-radius: 17px;
+  background: #fffaf2;
+  box-shadow: 0 4px 12px rgb(81 57 32 / 8%);
+}
+.category-shortcuts::after {
+  content: "";
+  position: absolute;
+  inset: 24% 0;
+  margin-inline: auto;
+  width: 1px;
+  border-radius: 1px;
+  background: #b99f80;
+  pointer-events: none;
+}
+.category-shortcuts button {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 7vw - 20px, 12px);
+  padding: 10px 5px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: #513920;
+  font: 600 .8125rem/1.35 'Impact Semibold', 'Poppins', sans-serif;
+  cursor: pointer;
+}
+.category-shortcuts button > span { font: inherit; overflow-wrap: anywhere; }
+.category-shortcuts .category-preview {
+  width: clamp(26px, 20vw - 38px, 42px);
+}
+.category-shortcuts [data-filter="web"] .category-preview {
+  width: clamp(26px, 25vw - 54px, 46px);
+}
+.category-shortcuts svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  border-radius: 50%;
+  background: #f1e4ce;
+  fill: none;
+  stroke: #6f502f;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.category-shortcuts button::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  z-index: -1;
+  border-radius: 13px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .category-shortcuts button::before { transition: background-color .2s; }
+}
+.category-shortcuts button:is(:active, .pressed)::before {
+  background: #f5e8d5;
+  transition: none;
+}
+#myworks .category-shortcuts button:focus-visible { outline-offset: -5px; }
+@media (max-width: 349px) {
+  .category-shortcuts button { font-size: .75rem; }
+  .category-shortcuts svg { width: 20px; height: 20px; }
+}
+@media (min-width: 410px) {
+  .category-shortcuts button { font-size: .875rem; }
+}
+
 .video-filters {
+  /* The first video rises a shorter distance and can overlap the entering buttons. */
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1112,14 +1216,46 @@ html.preview-open { overflow: hidden; overscroll-behavior: none; }
   min-height: 44px;
   color: #fffaf2;
 }
+.image-stage {
+  width: min(var(--native-width), var(--room-x), var(--room-y) * var(--ratio));
+  aspect-ratio: var(--ratio);
+}
 .image-lightbox img {
   display: block;
-  max-width: var(--room-x);
-  max-height: var(--room-y);
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   box-shadow: 0 12px 42px rgb(0 0 0 / 28%);
 }
-.image-lightbox [role="status"] { max-width: var(--room-x); }
+.image-feedback {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  max-width: 100%;
+  text-align: center;
+  font-size: .875rem;
+}
+.image-feedback p:empty { display: none; }
+.image-stage:not(:empty) + .image-feedback:has(button:not([hidden])) {
+  top: auto;
+  bottom: 8px;
+  background: rgb(27 24 21 / 88%);
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.image-feedback button, .retry-preview {
+  min-height: 44px;
+  padding: 4px 14px;
+  border-radius: 24px;
+  border: 1px solid #997b59;
+  background: #fffaf2;
+  color: #59432b;
+  font: inherit;
+  cursor: pointer;
+}
+.image-feedback button { margin-top: 6px; }
 @media (orientation: portrait) {
   .image-lightbox {
     --room-x: calc(100vw - 2 * var(--edge-x));
@@ -1149,6 +1285,7 @@ html.preview-open { overflow: hidden; overscroll-behavior: none; }
 }
 
 @media (min-width: 1024px) {
+  .category-shortcuts { display: none; }
   /* Three rendered 320px cards. Only the two existing gaps grow with the page. */
   .works-filter, .video-gallery {
     max-width: calc(960px / var(--page-scale) + 2 * var(--gallery-gap));
@@ -1180,7 +1317,7 @@ html.preview-open { overflow: hidden; overscroll-behavior: none; }
   .video-card, .preview-control, .works-filter button, .video-filters button { transition: none; }
 }
 
-/* Keep the direct landing visible while the browser positions the document. */
+/* Keep the fragment aligned while the browser positions the document. */
 html[data-works-entry="anchor"] {
   scroll-snap-type: y proximity;
 }
@@ -1189,12 +1326,12 @@ html[data-works-entry="anchor"] #myworks {
   /* Reserve the first gallery screen while the fallback links give way to the cards. */
   min-height: calc((100dvh - var(--anchor-clearance)) / var(--page-scale));
 }
-html[data-works-entry] #myworks [data-aos][data-aos] {
+html[data-works-entry]:not([data-works-entry="anchor"]) #myworks [data-aos][data-aos] {
   transition: none;
 }
 /* On reload, paint the entrance start even before AOS loads. Restore the readable
    fallback when restoration finishes if the animation library is unavailable. */
-html:is([data-works-entry="anchor"], [data-works-entry="restore"]) #myworks [data-aos][data-aos],
+html[data-works-entry="restore"] #myworks [data-aos][data-aos],
 body:not(.aos-live) [data-aos][data-aos],
 body:not(.aos-live) #myworks [data-aos][data-aos] {
   opacity: 1;
@@ -1225,6 +1362,19 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
   background: #fff;
   box-shadow: 0 6px 18px rgba(0,0,0,0.06);
 }
+
+.work-item.preview-pending, .work-item.preview-error { background: #fffaf2; }
+.work-item:is(.preview-pending, .preview-error) img { opacity: 0; }
+.retry-preview {
+  position: absolute;
+  inset: 8px 8px auto;
+  margin-inline: auto;
+  width: fit-content;
+  font-size: .875rem;
+}
+.preview-error .image-expand { top: 60px; height: auto; }
+.preview-error .image-cue { display: none; }
+.preview-error .work-info { --link-visible: 1; --link-events: auto; }
 
 /* project thumbnail */
 .work-item img {
@@ -1392,6 +1542,8 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 }
 
 .show-more-container {
+  /* Let the artwork stay in place when extra rows push the controls down. */
+  overflow-anchor: none;
   grid-column: 1 / -1;      /* span all 3 columns */
   display: flex;
   justify-content: center;  /* center the buttons horizontally */
@@ -1417,7 +1569,6 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
   font-weight: 600;
   line-height: 1.4;
   cursor: pointer;
-  overflow-anchor: none;
 }
 .show-more-container button span {
   display: grid;
@@ -1459,7 +1610,7 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
   #myworks .show-more-container [data-aos] {
     transition: opacity 1s, transform 1s, var(--pill-feedback);
   }
-  #myworks .show-more-container button:focus { transition: var(--pill-feedback); }
+  #myworks .show-more-container button:focus-visible { transition: var(--pill-feedback); }
   .show-more-container svg { transition: translate .2s ease; }
   .works-grid[data-pointer="mouse"] #showMoreBtn:hover svg { translate: 0 1.5px; }
   .works-grid[data-pointer="mouse"] #showLessBtn:hover svg { translate: 0 -1.5px; }
@@ -2295,9 +2446,6 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
     #home { padding-bottom: 20px; }
 
     nav .logo {
-        position: absolute;
-        top: 16px;
-        left: 15px;
         font-size: 1.5rem;
     }
 
@@ -2342,12 +2490,12 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
     .main-container .content .Typewriter {
         font-size: 1.8rem;
         margin: 15px 0 0;
+        padding-bottom: 6px;
         text-align: center;
     }
 
     .main-container .content .Typewriter span {
         font-size: 1.6rem;
-        display: inline-block;
     }
 
     .main-container .content .home-description {
@@ -2379,20 +2527,6 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
         margin: 10px 5px 0 5px;   /* small spacing between buttons */
         width: auto;              /* let them size naturally */
         min-width: 150px;         /* optional min width */
-    }
-
-    .nav-container .links {
-        display: none;
-    }
-
-    .dropdown,
-    .hamburg,
-    .cancel {
-        display: block;
-    }
-
-    .cancel {
-        color: white;
     }
 
     /* ✅ Put these inside the same media query */
@@ -2440,11 +2574,10 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
     }
 }
 
-/* Keep the full animated role on one line on narrow phones. */
+/* Keep the role and its article at the same size on narrow phones. */
 @media (max-width: 480px) {
   .main-container .content .Typewriter {
     font-size: clamp(1rem, 5.2vw, 1.5rem);
-    white-space: nowrap;
   }
 
   .main-container .content .Typewriter span {
@@ -2478,9 +2611,15 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
   outline-offset: 2px;
   box-shadow: 0 0 0 7px #59432b;
 }
-#myworks .video-reveal:focus-within { translate: none; }
+#myworks .video-reveal:focus-within:not(:where(.aos-animate:has(:focus:not(:focus-visible)))) {
+  translate: none;
+}
 #home [data-aos]:focus-within, nav [data-aos]:focus-within,
-#myworks [data-aos]:focus-within {
+/* Keep pointer focus from finishing a rising control before its native click. */
+#myworks [data-aos]:focus-within:not(:where(
+  #showMoreBtn.aos-animate:focus:not(:focus-visible),
+  :is(.works-filter, .work-item, .category-shortcuts, .video-filters, .video-reveal).aos-animate:has(:focus:not(:focus-visible))
+)) {
   opacity: 1;
   transform: none;
   pointer-events: auto;
@@ -2507,15 +2646,32 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 }
 .works-fallback a { color: #795c3c; line-height: 2; }
 
-@media (max-width: 1024px) {
-  nav:not(.menu-live) { position: static; height: auto; }
-  nav:not(.menu-live) .nav-container { flex-direction: column; padding: .75rem; gap: .5rem; }
-  nav:not(.menu-live) .logo { position: static; }
-  nav:not(.menu-live) :is(.hamburg, .dropdown) { display: none; }
-  nav:not(.menu-live) .links { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1rem; }
-}
+nav:not(.menu-live) { position: static; }
+nav:not(.menu-live) .nav-container { flex-wrap: wrap; padding: .75rem; gap: .5rem; }
+nav:not(.menu-live) .links { flex-wrap: wrap; justify-content: center; gap: .5rem 1rem; }
+nav:not(.menu-live) :is(.logo, .link) { overflow-wrap: anywhere; }
 
+.compact .nav-container {
+  justify-content: space-between;
+  padding-inline: clamp(6px, 50% - 8rem, 15px);
+  gap: 4px;
+}
+/* Keep the intrinsic row measurable without affecting layout or tab order. */
+.compact .links { position: absolute; right: 100%; visibility: hidden; }
+.compact .logo { overflow-wrap: anywhere; }
+.compact .hamburg { display: block; position: static; flex: none; }
+.compact .dropdown { display: block; }
+.compact .cancel { display: inline-flex; }
+.dropdown .cancel { right: max(15px, .5rem); }
+.dropdown .cancel svg { margin: auto; }
+
+@media (max-width: 1024px) and (height > 710px) {
+  .compact .nav-container { align-items: flex-start; padding-top: 10px; }
+  .compact .logo { margin-top: 6px; }
+  .compact .hamburg { margin-top: max(0px, 1rem - 20px); }
+}
 @media (prefers-reduced-motion: reduce) {
+  .dropdown { transition: none; }
   #home [data-aos][data-aos] {
     opacity: 1;
     transform: none;
@@ -2527,10 +2683,11 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 
 /* The close button is 48px and grows on hover. Keep it inside short mobile bars. */
 @media (max-width: 1024px) and (max-height: 710px) {
-  :root { --nav-height: max(64px, 10vh); }
-  nav .logo, nav .hamburg { top: auto; }
+  :root { --nav-min: max(64px, 10vh); }
+}
+@media (max-height: 710px) {
   .dropdown .cancel {
-    top: calc((var(--nav-height) - 3rem) / 2);
+    top: max(.5rem, (var(--nav-min) - 3rem) / 2);
     margin-top: 0;
   }
 }
