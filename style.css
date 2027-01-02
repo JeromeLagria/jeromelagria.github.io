@@ -427,9 +427,12 @@ nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
     filter: drop-shadow(0 0 10px rgb(154, 131, 101));
 }
 
+.content .btn-container { flex-wrap: wrap; }
+
 .content .home-cta{
-    width: 140px;
-    height: 47px; /* fixed size */
+    flex: none;
+    min-width: 140px;
+    min-height: 47px;
     margin-top: 25px;
     background-color: #846745;
     color: white;
@@ -440,7 +443,7 @@ nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
     font-weight: 700;
     border-radius: 5px;
     transition: background-color 220ms ease-out, box-shadow 220ms ease-out, translate 220ms ease-out;
-    padding: 5px 15px;
+    padding: 5px 12px;
     white-space: nowrap;
     display: flex;
     justify-content: center;
@@ -748,64 +751,67 @@ nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
   transition: opacity 1s, transform 1s, translate .28s ease, box-shadow .28s ease;
 }
 
-.works-filter, .video-gallery {
-  --gallery-gap: 24px;
-  max-width: 400px;
+.works-heading, .works-filter, .video-gallery {
+  /* Match the section gutters inside Works' 16px inset. Keep the phone layout and cap text-driven growth. */
+  max-width: clamp(400px, 100% + 32px - 2 * var(--gutter), min(var(--content-width), 1024px));
   margin-inline: auto;
 }
 
 .works-filter {
-  position: relative;
+  container: categories / inline-size;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding-bottom: 9px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid #d5bc9b;
+  column-gap: clamp(6px, 1.2vw, 12px);
+  margin-bottom: 16px;
 }
-
-/* Move one full column at a time, then narrow the line about its center. */
-.works-filter::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: -2px;
-  width: calc(100% / 3);
-  height: 3px;
-  border-radius: 99px;
-  background: #765b3f;
-  transform: translateX(var(--category-offset, 0%)) scaleX(.56);
-  pointer-events: none;
-}
-.works-filter:has([data-filter="graphic"][aria-pressed="true"]) { --category-offset: 100%; }
-.works-filter:has([data-filter="web"][aria-pressed="true"]) { --category-offset: 200%; }
 
 .works-filter .filter-btn {
   position: relative;
   isolation: isolate;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 12px 4px;
+  column-gap: clamp(12px, 4cqi - 16px, 20px);
+  padding: 12px 10px;
+  min-height: 100px;
+  border-radius: 12px;
   border: 0;
   background: transparent;
   cursor: pointer;
-  text-align: center;
+  text-align: left;
   overflow-wrap: anywhere;
   font-size: clamp(.875rem, 3.8vw, 1rem);
   line-height: 1.3;
 }
 
-/* Inset the tint only. The entire grid cell remains a button. */
+/* Paint selection outside the layout so button sizes stay fixed. */
 .works-filter .filter-btn::before {
   content: "";
   position: absolute;
-  inset: 0 2px;
+  inset: 0;
   z-index: -1;
-  border-radius: 10px;
+  border: 1px solid #d9c4a6;
+  border-radius: inherit;
+  background: #fffaf19c;
+  pointer-events: none;
 }
-.works-filter [aria-pressed="true"]::before { background-color: rgba(132,103,69,.08); }
+.works-filter [aria-pressed="true"]::before {
+  background: #fffaf1;
+  border: 2px solid #694628;
+  box-shadow: 0 3px #694628;
+}
+.works-filter [aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: 9px;
+  height: 5px;
+  border: solid #694628;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+  pointer-events: none;
+}
 
 .category-copy { min-width: 0; }
 .works-filter .category-title {
@@ -864,23 +870,13 @@ nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
 [data-filter="web"] .category-preview img + img { top: auto; bottom: 0; }
 
 @media (min-width: 720px) {
-  .works-filter .filter-btn {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 10px clamp(12px, 1.6vw, 20px);
-    min-height: 100px;
-    padding: 16px 10px;
-    text-align: left;
-    font-size: 1.0625rem;
-  }
-  .works-filter .filter-btn::before { inset-inline: 6px; border-radius: 12px; }
+  .works-filter .filter-btn { font-size: 1.0625rem; }
   .category-preview { width: 68px; }
   [data-filter="web"] .category-preview { width: 76px; }
   .works-filter .category-count { font-size: .8125rem; margin-top: 5px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .works-filter.transitions-ready::after { transition: transform .24s cubic-bezier(.22,.61,.36,1); }
   .works-filter.transitions-ready .filter-btn::before { transition: background-color .2s ease; }
   .category-preview img { transition: transform .2s ease; }
 }
@@ -905,7 +901,12 @@ nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
 
 #myworks [hidden] { display: none; }
 
-.video-gallery { --columns: 1; }
+.video-gallery {
+  --columns: 1;
+  --gallery-gap: 24px;
+  --column-gap: var(--gallery-gap);
+  --card-limit: 400px;
+}
 
 .category-shortcuts {
   position: relative;
@@ -995,9 +996,13 @@ nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
   font-size: .875rem;
 }
+
+/* Only the pills should intercept taps as this row passes over Sound. */
+.video-filters.aos-animate { pointer-events: none; }
+.video-filters.aos-animate button { pointer-events: auto; }
 
 .video-filters button {
   cursor: pointer;
@@ -1014,12 +1019,13 @@ nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
 }
 .video-filters [aria-pressed="true"] {
   background: #fffaf1;
-  border-color: #c9b8a1;
+  border-color: #987c5e;
 }
 
 @media (forced-colors: active) {
-  .works-filter::after { background: Highlight; forced-color-adjust: none; }
-  .works-filter [aria-pressed="true"]::before,
+  .works-filter .filter-btn::before { border-color: ButtonText; }
+  .works-filter [aria-pressed="true"]::before { border: 3px double Highlight; }
+  .works-filter [aria-pressed="true"]::after { border-color: ButtonText; }
   .video-filters [aria-pressed="true"] { border: 2px solid Highlight; }
   #myworks :is(.works-filter, .video-filters) button:focus-visible { outline-color: ButtonText; }
 }
@@ -1028,11 +1034,13 @@ nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--gallery-gap);
+  gap: var(--gallery-gap) var(--column-gap);
+  margin-inline: auto;
+  max-width: calc(var(--columns) * var(--card-limit) + (var(--columns) - 1) * var(--column-gap));
 }
 
 .video-slot {
-  flex: 0 0 calc((100% - (var(--columns) - 1) * var(--gallery-gap)) / var(--columns));
+  flex: 0 0 calc((100% - (var(--columns) - 1) * var(--column-gap)) / var(--columns));
   min-width: 0;
   aspect-ratio: 9 / 16;
 }
@@ -1092,6 +1100,18 @@ nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
   pointer-events: auto;
 }
 
+/* Use native keyboard scrolling and leave space for the focus ring. */
+#myworks :is(.works-filter, .video-filters, .video-grid, .category-shortcuts) button:focus-visible {
+  scroll-margin-block: calc(var(--nav-height) / var(--page-scale) + var(--focus-gap, 10px)) var(--focus-gap, 10px);
+}
+
+/* Firefox can skip scrolling while part of the button is still visible.
+   Include the control height in its threshold, especially for category tiles. */
+@supports (-moz-appearance: none) {
+  #myworks .video-gallery { --focus-gap: 64px; }
+  #myworks .works-filter { --focus-gap: 6.5rem; }
+}
+
 #myworks .preview-control:focus-visible {
   outline-color: white;
   box-shadow: 0 0 0 6px #30271f;
@@ -1100,7 +1120,8 @@ nav:has(.dropdown:not([inert])) .hamburg { opacity: 0; }
 
 @media (hover: hover) and (pointer: fine) {
   .works-filter [aria-pressed="false"]:hover::before {
-    background-color: rgba(132,103,69,.04);
+    background: #fffaf1;
+    border-color: #a38768;
   }
   .video-filters button:not([aria-pressed="true"]):hover {
     background: #fffaf3;
@@ -1280,18 +1301,22 @@ html.preview-open { overflow: hidden; overscroll-behavior: none; }
 }
 
 @media (min-width: 600px) {
-  .works-filter, .video-gallery { max-width: 768px; }
-  .video-gallery { --columns: 2; }
+  /* Limit growth to about 75% of viewport height at 9:16, leaving room for Expand. */
+  .video-gallery {
+    --columns: 2;
+    --card-limit: clamp(372px, 42dvh, 400px);
+  }
 }
 
 @media (min-width: 1024px) {
   .category-shortcuts { display: none; }
-  /* Three rendered 320px cards. Only the two existing gaps grow with the page. */
-  .works-filter, .video-gallery {
-    max-width: calc(960px / var(--page-scale) + 2 * var(--gallery-gap));
+  .video-gallery {
+    --columns: 3;
+    --column-gap: clamp(24px, 12vw - 100px, 32px);
+    /* Convert the rendered limit back to layout pixels before body zoom. */
+    --card-limit: calc(clamp(320px, 42dvh, 400px) / var(--page-scale));
   }
-  .video-gallery { --columns: 3; }
-  .works-filter .filter-btn { min-height: 112px; font-size: 1.25rem; }
+  .works-filter .filter-btn { font-size: 1.25rem; }
   .category-preview { width: 80px; }
   [data-filter="web"] .category-preview { width: 90px; }
   .works-filter .category-count { font-size: .875rem; }
@@ -1316,6 +1341,45 @@ html.preview-open { overflow: hidden; overscroll-behavior: none; }
   .video-card:hover { transform: none; box-shadow: 0 6px 18px rgba(0,0,0,.06); }
   .video-card, .preview-control, .works-filter button, .video-filters button { transition: none; }
 }
+
+/* Clear the selected lower edge where the column gaps allow it. */
+@container categories (min-width: 46rem) {
+  #myworks .filter-btn:focus-visible { outline-offset: 5px; }
+}
+
+/* Use common tracks so a wrapped category title cannot displace its count. */
+@container categories (17.5rem <= width < 46rem) {
+  .works-filter .filter-btn {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 0;
+    padding: 16px 3px 10px;
+    text-align: center;
+  }
+  .works-filter .category-copy { display: contents; }
+  .works-filter .category-title { margin-top: 6px; }
+  .works-filter .category-count { align-self: start; }
+  .works-filter [aria-pressed="true"]::after { right: 8px; top: 8px; }
+}
+@container categories (17.5rem <= width < 22rem) {
+  .works-filter .filter-btn { padding-top: 21px; }
+}
+@container categories (width < 17.5rem) {
+  .works-filter .filter-btn {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    justify-items: start;
+    padding: 10px 26px 10px 12px;
+    min-height: 0;
+  }
+  .works-filter .filter-btn + button { margin-top: 9px; }
+}
+
+.works-filter .filter-btn:active::before { background: #f6e5cc; }
 
 /* Keep the fragment aligned while the browser positions the document. */
 html[data-works-entry="anchor"] {
@@ -1660,16 +1724,44 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 
 :is(.works-heading, .expertise-heading, .process-heading, .tools-heading, .contact-heading) p {
   max-width: 45rem;
-  margin: calc(clamp(.3125rem, .25rem + .25vw, .5rem) / var(--page-scale)) auto 0;
   color: #735e47;
   font-size: clamp(1rem, .93rem + .25vw, 1.125rem);
   line-height: 1.55;
   text-wrap: balance;
 }
 
-/* Tools opens with another text line. Contact's title has no descenders. */
+/* Process stays centered over the timeline. */
+.process-heading p {
+  margin: calc(clamp(.3125rem, .25rem + .25vw, .5rem) / var(--page-scale)) auto 0;
+}
+
+.works-heading, .tools-heading > div, .expertise-heading, .contact-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 24px;
+  width: 100%;
+  margin-inline: auto;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.works-heading {
+  margin-bottom: clamp(20px, 1.9vw, 28px);
+  column-gap: 20px;
+}
+.tools-heading > div, .expertise-heading, .contact-heading { max-width: var(--content-width); }
 .tools-heading { margin-bottom: calc(var(--heading-gap) - .3rem); }
-.contact-heading p { margin-top: -.16em; }
+
+@media (width < 720px) {
+  .works-heading p { flex-basis: 100%; }
+}
+@media (width < 1000px) {
+  :is(.tools-heading, .expertise-heading, .contact-heading) p {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
 
 .expertise-grid {
   display: grid;
@@ -1685,6 +1777,7 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 }
 
 .expertise-card {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -1740,6 +1833,11 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
   font-size: .8125rem;
   font-weight: 500;
   line-height: 1.5;
+}
+
+@container expertise (width < 13rem) {
+  .expertise-card { padding-inline: .625rem; }
+  .expertise-card h3 { flex-direction: column; align-items: flex-start; }
 }
 
 /* Share text and tag rows so the dividers align even when one tag list wraps. */
@@ -1933,6 +2031,7 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 
 .process-card {
   grid-column: 2;
+  overflow-wrap: anywhere;
   min-width: 0;
   padding: clamp(.875rem, .625rem + 1.4cqi, 1.5rem) clamp(.875rem, .5rem + 2cqi, 1.75rem);
   border: 1px solid #c9b79c;
@@ -1943,6 +2042,7 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 
 .process-card-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: .625rem;
@@ -1992,6 +2092,12 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
   border-radius: 2px;
   background: var(--process-accent);
   opacity: .35;
+}
+
+/* Leave room for long words beside the rail as text grows. */
+@container process (width < 16rem) {
+  .process-timeline { --ring-size: 15cqi; }
+  .process-card { padding-inline: .5rem; }
 }
 
 /* Keep the editorial columns within a comfortable reading width on either side of the rail. */
@@ -2159,6 +2265,7 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 
 #contact-me {
   container: contact / inline-size;
+  padding-inline: min(var(--gutter), 7.5vw);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
@@ -2167,8 +2274,14 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
   scroll-margin-top: calc(var(--nav-height) / var(--page-scale));
 }
 
+@container contact (width < 52rem) {
+  .contact-heading { max-width: 38rem; }
+}
+
 .contact-layout {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   width: 100%;
   gap: 2rem;
   align-items: start;
@@ -2278,6 +2391,19 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
   font-size: 1.25rem;
 }
 
+/* Put feedback beside the icon when it would crowd the email label. */
+@container contact (width < 14rem) {
+  .contact-methods :is(a, .contact-copy-button) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .375rem;
+  }
+  .contact-copy-button strong { padding-inline-end: 0; }
+
+  /* The stacked row carries the copy status above the address. */
+  .contact-copy-button:focus-visible { scroll-margin-top: calc(var(--nav-height) + 8px); }
+}
+
 .contact-form {
   container: contact-form / inline-size;
   display: grid;
@@ -2364,6 +2490,13 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
 
 #contactStatus[data-state="error"] { color: #8b422e; }
 #contactStatus[data-state="success"] { color: #486044; }
+
+@container contact (width < 12rem) {
+  .contact-form { padding-inline: .625rem; }
+  .contact-form label :is(input, textarea) { padding-inline: .5rem; }
+  .contact-form textarea { min-height: 8lh; }
+  .contact-submit-btn { padding-inline: .5rem; flex-wrap: wrap; }
+}
 
 @container contact-form (max-width: 19rem) {
   #contactStatus { min-block-size: 3lh; }
@@ -2523,10 +2656,12 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
         font-size: 1.6rem;
     }
 
+    .main-container .content .btn-container { justify-content: center; }
+
     .main-container .content .home-cta {
         margin: 10px 5px 0 5px;   /* small spacing between buttons */
-        width: auto;              /* let them size naturally */
-        min-width: 150px;         /* optional min width */
+        min-width: 150px;
+        padding-inline: 15px;
     }
 
     /* ✅ Put these inside the same media query */
@@ -2554,6 +2689,10 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
   }
 }
     
+@media (480px < width < 768px) {
+  .content .btn-container { width: fit-content; }
+}
+
 @media (min-width: 768px) and (max-width: 1024px) {
   .main-container { gap: 20px; }
   .main-container .content .home-cta {
@@ -2584,16 +2723,11 @@ body:not(.aos-live) #myworks [data-aos][data-aos] {
     font-size: inherit;
   }
 
-  .main-container .content .btn-container {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-
   .main-container .content .home-cta {
     flex: 1 1 130px;
-    min-width: 0;
+    min-width: max-content;
     margin: 10px 0 0;
-    padding: 5px 10px;
+    padding-inline: 8px;
   }
 }
 
